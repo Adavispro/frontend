@@ -133,31 +133,39 @@ const flattenCompressionSection = (
 export function parseFlexibleTimestamp(val: unknown): number | null {
   if (!val) return null;
   if (val instanceof Date) return val.getTime();
+  if (typeof val === "number") return isNaN(val) ? null : val;
   let s = String(val).trim();
-  if (!s) return null;
+  if (!s || s === "-" || s.toLowerCase() === "null") return null;
 
-  s = s.replace(/Z$/i, "").replace(/[+-]\d{2}:\d{2}$/, "");
+  if (s.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(s)) {
+    const parsed = Date.parse(s);
+    if (!isNaN(parsed)) return parsed;
+  }
 
   const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/);
   if (dmy) {
-    const day = parseInt(dmy[1], 10);
-    const month = parseInt(dmy[2], 10) - 1;
-    const year = parseInt(dmy[3], 10);
-    const hour = parseInt(dmy[4], 10);
-    const minute = parseInt(dmy[5], 10);
-    const sec = dmy[6] ? parseInt(dmy[6], 10) : 0;
-    return Date.UTC(year, month, day, hour, minute, sec);
+    const day = dmy[1].padStart(2, "0");
+    const month = dmy[2].padStart(2, "0");
+    const year = dmy[3];
+    const hour = dmy[4].padStart(2, "0");
+    const minute = dmy[5].padStart(2, "0");
+    const sec = (dmy[6] || "0").padStart(2, "0");
+    const iso = `${year}-${month}-${day}T${hour}:${minute}:${sec}+05:30`;
+    const parsed = Date.parse(iso);
+    if (!isNaN(parsed)) return parsed;
   }
 
   const ymd = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/);
   if (ymd) {
-    const year = parseInt(ymd[1], 10);
-    const month = parseInt(ymd[2], 10) - 1;
-    const day = parseInt(ymd[3], 10);
-    const hour = parseInt(ymd[4], 10);
-    const minute = parseInt(ymd[5], 10);
-    const sec = ymd[6] ? parseInt(ymd[6], 10) : 0;
-    return Date.UTC(year, month, day, hour, minute, sec);
+    const year = ymd[1];
+    const month = ymd[2].padStart(2, "0");
+    const day = ymd[3].padStart(2, "0");
+    const hour = ymd[4].padStart(2, "0");
+    const minute = ymd[5].padStart(2, "0");
+    const sec = (ymd[6] || "0").padStart(2, "0");
+    const iso = `${year}-${month}-${day}T${hour}:${minute}:${sec}+05:30`;
+    const parsed = Date.parse(iso);
+    if (!isNaN(parsed)) return parsed;
   }
 
   const parsed = Date.parse(s);
@@ -168,16 +176,28 @@ export function toDisplayDate(val: unknown): string {
   if (!val) return "-";
   if (typeof val === "string") {
     const trimmed = val.trim();
-    if (trimmed.includes(" ") && !trimmed.includes("T") && !trimmed.includes("Z")) {
+    if (!trimmed || trimmed === "-" || trimmed.toLowerCase() === "null") return "-";
+    if (/^\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}:\d{2}$/.test(trimmed)) {
       return trimmed;
     }
   }
   const ts = parseFlexibleTimestamp(val);
-  if (ts === null) return String(val).trim();
+  if (ts === null || isNaN(ts)) return String(val).trim() || "-";
 
-  const d = new Date(ts);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date(ts)).reduce<Record<string, string>>((acc, part) => {
+    acc[part.type] = part.value;
+    return acc;
+  }, {});
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}:${parts.second}`;
 }
 
 export function cleanAuditContent(text: unknown): string {

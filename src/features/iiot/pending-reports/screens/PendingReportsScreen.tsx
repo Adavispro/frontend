@@ -84,7 +84,7 @@ const toDisplayDate = (value: unknown) => {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-    timeZone: "UTC",
+    timeZone: "Asia/Kolkata",
   }).format(date);
 };
 
