@@ -73,6 +73,9 @@ export function ControlledPrintModal({
 
   if (!isOpen) return null;
 
+  const isReprint = (batchContext.printCount ?? 0) > 0;
+  const targetCopyNumber = (batchContext.printCount ?? 0) + 1;
+
   const currentUserName =
     currentUser?.fullName ||
     currentUser?.username ||
@@ -138,15 +141,34 @@ export function ControlledPrintModal({
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl border bg-emerald-50 text-emerald-700 border-emerald-200">
-              <Printer className="h-5 w-5 text-emerald-600" />
+            <div
+              className={`p-2.5 rounded-xl border ${
+                isReprint
+                  ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                  : "bg-emerald-50 text-emerald-700 border-emerald-200"
+              }`}
+            >
+              <Printer
+                className={`h-5 w-5 ${
+                  isReprint ? "text-indigo-600" : "text-emerald-600"
+                }`}
+              />
             </div>
             <div>
               <h2
                 id="controlled-print-title"
                 className="text-base font-bold text-slate-900 flex items-center gap-2"
               >
-                Controlled Print Authorization
+                {isReprint ? "Controlled Reprint Authorization" : "Controlled Print Authorization"}
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                    isReprint
+                      ? "bg-indigo-100 text-indigo-800"
+                      : "bg-emerald-100 text-emerald-800"
+                  }`}
+                >
+                  Copy #{targetCopyNumber}
+                </span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Batch:{" "}
@@ -287,7 +309,11 @@ export function ControlledPrintModal({
             <button
               type="submit"
               disabled={isSubmitting || !reason.trim() || !password}
-              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className={`inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white rounded-xl shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                isReprint
+                  ? "bg-indigo-600 hover:bg-indigo-700"
+                  : "bg-emerald-600 hover:bg-emerald-700"
+              }`}
             >
               {isSubmitting ? (
                 <>
@@ -297,7 +323,11 @@ export function ControlledPrintModal({
               ) : (
                 <>
                   <Printer className="h-4 w-4" />
-                  <span>Authorize & Print PDF</span>
+                  <span>
+                    {isReprint
+                      ? `Authorize & Reprint PDF (Copy #${targetCopyNumber})`
+                      : "Authorize & Print PDF (Copy 1)"}
+                  </span>
                 </>
               )}
             </button>

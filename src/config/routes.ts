@@ -45,6 +45,7 @@ export const ROUTES = {
     "/master-management/iiot-master/recipe-management/create",
   masterLicenses: "/master-management/licenses",
   masterLicenseHistory: "/master-management/licenses/history",
+  masterPrintManagement: "/master-management/print-management",
   masterAuditLogs: "/master-management/audit-logs",
   masterBulkUpload: "/master-management/bulk-upload",
   masterWorkflowMdm: "/master-management/workflow-mdm",

@@ -336,6 +336,10 @@ export function getIiotMasterRoute(section: IiotMasterSection) {
   return ROUTES.masterIiotEquipments;
 }
 
+export function isPrintManagementPath(modulePath: ModulePath) {
+  return `/${modulePath.join("/")}` === ROUTES.masterPrintManagement;
+}
+
 export function isAuditLogsPath(modulePath: ModulePath) {
   return `/${modulePath.join("/")}` === ROUTES.masterAuditLogs;
 }
@@ -444,6 +448,7 @@ export function isMasterChildRoute(modulePath: ModulePath) {
     isLicenseManagementPath(modulePath) ||
     isLicenseHistoryPath(modulePath) ||
     isAuditLogsPath(modulePath) ||
+    isPrintManagementPath(modulePath) ||
     isBulkUploadPath(modulePath) ||
     isWorkflowMdmPath(modulePath) ||
     isUserDetailPath(modulePath)
@@ -503,6 +508,7 @@ export function getModulePageTitle(
   }
 
   if (isAuditLogsPath(modulePath)) return "Audit Logs";
+  if (isPrintManagementPath(modulePath)) return "Print Management";
   if (isWorkflowMdmPath(modulePath)) return "Workflow Management";
   if (isBulkUploadPath(modulePath)) return "Master Data Bulk Upload";
   if (isLicenseManagementPath(modulePath)) return "License Management";

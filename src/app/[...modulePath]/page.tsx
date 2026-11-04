@@ -18,6 +18,7 @@ import PendingReportsScreen from "@/features/iiot/pending-reports/screens/Pendin
 import DeferredBatchesScreen from "@/features/iiot/deferred-batches/screens/DeferredBatchesScreen";
 import L2RecipeManagementScreen from "@/features/iiot/recipe-management/screens/L2RecipeManagementScreen";
 import AuditLogsScreen from "@/features/master-management/audit-logs/screens/AuditLogsScreen";
+import PrintManagementScreen from "@/features/master-management/print-management/screens/PrintManagementScreen";
 import BulkUploadScreen from "@/features/master-management/bulk-upload/screens/BulkUploadScreen";
 import WorkflowMdmScreen from "@/features/master-management/workflow-mdm/screens/WorkflowMdmScreen";
 import SystemAdminDashboardScreen from "@/features/master-management/dashboard/screens/SystemAdminDashboardScreen";
@@ -68,6 +69,7 @@ import {
   getBatchInfoId,
   isAssignmentManagementPath,
   isAuditLogsPath,
+  isPrintManagementPath,
   isBulkUploadPath,
   isWorkflowMdmPath,
   isDashboardPath,
@@ -251,6 +253,9 @@ export function generateStaticParams() {
     },
     {
       modulePath: ROUTES.masterAuditLogs.slice(1).split("/"),
+    },
+    {
+      modulePath: ROUTES.masterPrintManagement.slice(1).split("/"),
     },
     {
       modulePath: ROUTES.masterLicenses.slice(1).split("/"),
@@ -478,6 +483,12 @@ export async function generateMetadata({
   if (isAuditLogsPath(modulePath)) {
     return {
       title: "Audit Logs | ADAVIS",
+    };
+  }
+
+  if (isPrintManagementPath(modulePath)) {
+    return {
+      title: "Print Management | ADAVIS",
     };
   }
 
@@ -764,6 +775,14 @@ export default async function ModuleRoutePage({
     return (
       <MasterManagementGuard>
         <AuditLogsScreen />
+      </MasterManagementGuard>
+    );
+  }
+
+  if (isPrintManagementPath(modulePath)) {
+    return (
+      <MasterManagementGuard>
+        <PrintManagementScreen />
       </MasterManagementGuard>
     );
   }

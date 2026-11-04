@@ -26,6 +26,7 @@ import {
   Key,
   MagnifyingGlass,
   NotePencil,
+  Printer,
   Pulse,
   Scales,
   ShieldCheck,
@@ -210,6 +211,14 @@ const sidebarItemsByModuleId: Record<string, NavigationItem[]> = {
       isActive: (pathname) =>
         pathname === ROUTES.masterLicenses ||
         pathname.startsWith(`${ROUTES.masterLicenses}/`),
+    },
+    {
+      label: "Print Management",
+      icon: Printer,
+      href: ROUTES.masterPrintManagement,
+      isActive: (pathname) =>
+        pathname === ROUTES.masterPrintManagement ||
+        pathname.startsWith(`${ROUTES.masterPrintManagement}/`),
     },
     {
       label: "Audit Logs",
