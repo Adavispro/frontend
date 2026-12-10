@@ -49,7 +49,7 @@ function toDisplayEquipmentId(equipmentId: string) {
 function formatSubtitleDateTime(value: string | null | undefined) {
   if (!value) return "-";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString("en-IN");
+  return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
 }
 
 function normalizeKey(value: string) {
@@ -79,6 +79,7 @@ function formatObservedTime(value: unknown) {
   const date = new Date(String(value ?? ""));
   if (Number.isNaN(date.getTime())) return "-";
   return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,

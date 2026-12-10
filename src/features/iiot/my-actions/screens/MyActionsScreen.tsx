@@ -569,6 +569,7 @@ export default function MyActionsScreen() {
               <option value="ALL">All Equipment</option>
               <option value="RMG">RMG (Granulator)</option>
               <option value="FBD">FBD (Dryer)</option>
+              <option value="FBP">FBP (Processor)</option>
               <option value="BLE">BLE (Blender)</option>
               <option value="OGB">OGB (Blender)</option>
               <option value="COAT">COAT (Auto Coater)</option>

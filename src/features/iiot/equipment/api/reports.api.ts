@@ -434,6 +434,7 @@ export interface ExecuteWorkflowActionPayload {
   responseNotes?: string;
   supervisorName?: string;
   esignatureReason?: string;
+  legalStatement?: string;
   tenantId?: string;
 }
 
@@ -470,6 +471,11 @@ export interface WorkflowActionHistoryItem {
   responseNotes?: string;
   esignatureVerified?: boolean;
   esignatureReason?: string;
+  legalStatement?: string;
+  stageSnapshotHash?: string;
+  signerTitle?: string;
+  clientIp?: string;
+  userAgent?: string;
   tenantId?: string;
   plantId?: string;
   timestamp: string;
@@ -605,6 +611,7 @@ export interface BulkWorkflowActionPayload {
   responseNotes?: string;
   supervisorName?: string;
   esignatureReason?: string;
+  legalStatement?: string;
   tenantId?: string;
   plantId?: string;
 }

@@ -133,8 +133,8 @@ function BatchInfoPanel({
     { label: "STATUS", value: batchStatus },
     { label: "PLANT", value: values.plantId ?? liveStatus?.plantId ?? batchSummary?.plantId ?? "-" },
     { label: "AREA", value: values.areaId ?? liveStatus?.areaId ?? batchSummary?.areaId ?? "-" },
-    { label: "START", value: batchSummary?.batchStartAt ? new Date(batchSummary.batchStartAt).toLocaleString("en-IN") : "-" },
-    { label: "END", value: batchSummary?.batchEndAt ? new Date(batchSummary.batchEndAt).toLocaleString("en-IN") : "-" },
+    { label: "START", value: batchSummary?.batchStartAt ? new Date(batchSummary.batchStartAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "-" },
+    { label: "END", value: batchSummary?.batchEndAt ? new Date(batchSummary.batchEndAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "-" },
   ];
   const stateLabel = normalizeEquipmentStatus(liveStatus?.currentState);
 

@@ -567,7 +567,7 @@ export default function ApprovedBatchesScreen() {
                 onChange={(e) => handleFilterChange("approvedBy", e.target.value)}
                 className="bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm"
               >
-                <option value="ALL">All QA Approvers</option>
+                <option value="ALL">All Final Reviewers</option>
                 {availableApprovedBy.map((usr) => (
                   <option key={usr} value={usr}>
                     {usr}
@@ -932,7 +932,7 @@ export default function ApprovedBatchesScreen() {
                   userId: currentUser.userId,
                   username: currentUser.username,
                   fullName: currentUser.username || currentUser.userId,
-                  role: "QA Approver",
+                  role: "Final Reviewer",
                 }
               : undefined
           }

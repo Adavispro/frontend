@@ -13,7 +13,13 @@ import {
   X,
   FileText,
   ClockCountdown,
+  Eye,
+  EyeSlash,
+  User,
+  Clock,
+  Certificate,
 } from "@phosphor-icons/react";
+import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import {
   executeWorkflowAction,
   executeBulkWorkflowAction,
@@ -72,15 +78,26 @@ export function WorkflowActionModal({
     currentStatus: "",
   };
 
+  const currentUser = useCurrentUser();
   const [comments, setComments] = useState("");
   const [justification, setJustification] = useState("");
   const [additionalInformation, setAdditionalInformation] = useState("");
   const [responseNotes, setResponseNotes] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [legalAcknowledged, setLegalAcknowledged] = useState(false);
   const [esignReason, setEsignReason] = useState("Workflow Stage Sign-off & Verification");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [bulkResult, setBulkResult] = useState<BulkExecutionResult | null>(null);
+
+  const signerFullName =
+    [currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(" ") ||
+    currentUser?.username ||
+    currentUser?.userId ||
+    "Authorized User";
+  const signerId = currentUser?.userId || currentUser?.username || "SYSTEM";
+  const signerRole = action.applicableRole || "FINAL_REVIEWER";
 
   const actionCode = (action.actionCode || "").toUpperCase();
   const isRequestAdditionalInfo =
@@ -101,6 +118,8 @@ export function WorkflowActionModal({
       setAdditionalInformation("");
       setResponseNotes("");
       setPassword("");
+      setShowPassword(false);
+      setLegalAcknowledged(false);
       setErrorMessage(null);
       setBulkResult(null);
 
@@ -151,12 +170,19 @@ export function WorkflowActionModal({
       return;
     }
 
+    if (action.requiresEsign && !legalAcknowledged) {
+      setErrorMessage("You must acknowledge the legal electronic signature certification before submitting.");
+      return;
+    }
+
     if (action.requiresEsign && !password.trim()) {
       setErrorMessage("Electronic signature password is required.");
       return;
     }
 
     setSubmitting(true);
+
+    const statutoryStatement = `I, ${signerFullName} (${signerId}), hereby certify under penalty of law that I am the author/reviewer/approver of this electronic record entry. In compliance with US FDA 21 CFR Part 11 and EU Annex 11, this electronic signature represents my legally binding commitment equivalent to a traditional handwritten signature.`;
 
     try {
       if (isBulk && bulkContext) {
@@ -174,6 +200,7 @@ export function WorkflowActionModal({
           additionalInformation: additionalInformation.trim(),
           responseNotes: responseNotes.trim(),
           esignatureReason: esignReason.trim(),
+          legalStatement: action.requiresEsign ? statutoryStatement : undefined,
           tenantId,
           plantId,
         });
@@ -197,6 +224,7 @@ export function WorkflowActionModal({
           additionalInformation: additionalInformation.trim(),
           responseNotes: responseNotes.trim(),
           esignatureReason: esignReason.trim(),
+          legalStatement: action.requiresEsign ? statutoryStatement : undefined,
           tenantId,
         });
 
@@ -432,31 +460,97 @@ export function WorkflowActionModal({
               />
             </div>
 
-            {/* Electronic Signature Section */}
+            {/* 21 CFR Part 11 Electronic Signature Ceremony Section */}
             {action.requiresEsign && (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                <div className="flex items-center gap-2 font-bold text-xs text-slate-800">
-                  <Lock className="h-4 w-4 text-indigo-600" />
-                  <span>Electronic Signature Verification</span>
+              <div className="p-4 bg-slate-50 border-2 border-indigo-100 rounded-xl space-y-3.5 shadow-inner">
+                {/* Ceremony Header */}
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                  <div className="flex items-center gap-2 font-bold text-xs text-slate-800">
+                    <Certificate className="h-4 w-4 text-indigo-600" />
+                    <span>21 CFR Part 11 Electronic Signature Ceremony</span>
+                  </div>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 flex items-center gap-1">
+                    <ShieldCheck className="h-3 w-3" />
+                    <span>Statutory Compliance</span>
+                  </span>
                 </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  By entering your system password, you attest to the accuracy and completeness of this
-                  electronic batch record action{isBulk ? " for all selected tasks" : ""}. This constitutes a legally binding electronic signature.
-                </p>
 
-                <div className="space-y-1.5">
+                {/* Signer Identity Context Card */}
+                <div className="p-3 bg-white border border-slate-200 rounded-lg text-xs space-y-2">
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div>
+                      <span className="text-slate-500 block">Signer Full Name:</span>
+                      <strong className="text-slate-900 font-semibold">{signerFullName}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Signer User ID:</span>
+                      <span className="font-mono text-slate-700 font-semibold">{signerId}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Assigned Role:</span>
+                      <span className="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                        {signerRole}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Execution Timezone:</span>
+                      <span className="text-slate-700 font-medium">Asia/Kolkata (IST)</span>
+                    </div>
+                  </div>
+
+                  <div className="pt-1.5 border-t border-slate-100 text-[11px]">
+                    <span className="text-slate-500">Meaning of Signature: </span>
+                    <strong className="text-indigo-900">{esignReason}</strong>
+                  </div>
+                </div>
+
+                {/* Statutory Certification Statement Box */}
+                <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-lg text-[11px] text-amber-950 leading-relaxed font-serif italic">
+                  &ldquo;I, {signerFullName} ({signerId}), hereby certify under penalty of law that I am the author, reviewer, or approver of this electronic record entry. In compliance with US FDA 21 CFR Part 11 and EU Annex 11, this electronic signature represents my legally binding commitment equivalent to a traditional handwritten signature.&rdquo;
+                </div>
+
+                {/* Statutory Acknowledgment Checkbox */}
+                <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={legalAcknowledged}
+                    onChange={(e) => setLegalAcknowledged(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span className="text-[11px] font-medium leading-tight text-slate-700">
+                    I acknowledge and agree that this electronic signature is the legally binding equivalent of my handwritten signature.
+                    <span className="text-rose-600 font-bold ml-0.5">*</span>
+                  </span>
+                </label>
+
+                {/* Password Input with Visibility Toggle */}
+                <div className="space-y-1.5 pt-1">
                   <label className="block text-xs font-semibold text-slate-700 flex items-center justify-between">
-                    <span>Enter Password to Sign</span>
+                    <span>Re-enter Password to Authorize Signature</span>
                     <span className="text-rose-600 font-medium">* Required</span>
                   </label>
-                  <input
-                    type="password"
-                    required
-                    placeholder="Enter your system password..."
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:outline-none"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      placeholder="Enter your system password..."
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl p-2.5 pr-10 text-xs text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:outline-none font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition"
+                      title={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeSlash size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  <span className="text-[10px] text-slate-400 block">
+                    Cryptographic signature is verified against master auth credentials and hashed into audit trail.
+                  </span>
                 </div>
               </div>
             )}

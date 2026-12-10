@@ -1,4 +1,4 @@
-export type EquipmentTypeCode = "RMG" | "FBD" | "BLE" | "COMP" | "COAT" | "CIP" | "GENERIC";
+export type EquipmentTypeCode = "RMG" | "FBD" | "FBP" | "BLE" | "COMP" | "COAT" | "CAP" | "CIP" | "GENERIC";
 
 export interface EquipmentMeta {
   type: EquipmentTypeCode;
@@ -37,7 +37,25 @@ export function resolveEquipmentInfo(codeOrType: string = ""): EquipmentMeta {
     };
   }
 
-  // 2. FLUID BED DRIER (MB004)
+  // 2a. FLUID BED PROCESSOR (FBP-02 / GFB PRO 300 / CN015179)
+  if (
+    norm.includes("FBP") ||
+    norm.includes("CN015179") ||
+    norm.includes("GFB") ||
+    norm.includes("GLATT")
+  ) {
+    return {
+      type: "FBP",
+      code: norm.includes("CN015179") ? "CN015179" : norm || "FBP-02",
+      name: "GLATT FLUID BED PROCESSOR",
+      make: "GLATT GFB PRO 300",
+      area: "AREA-GRAN",
+      block: "PB2",
+      defaultRecipe: "DRUG-Venlafaxine Hydrochloride Extended",
+    };
+  }
+
+  // 2b. FLUID BED DRIER (MB004 / G5FBD / FBDC0220)
   if (
     norm === "MB004" ||
     norm.includes("FBD") ||
@@ -123,7 +141,45 @@ export function resolveEquipmentInfo(codeOrType: string = ""): EquipmentMeta {
     };
   }
 
-  // 6. CIP SYSTEM
+  // 6. CAPSULE FILLING MACHINE (CF-01 / PB-2 ZRO90)
+  if (
+    norm === "CF-01" ||
+    norm === "CF01" ||
+    norm === "CF_01" ||
+    norm.includes("ZRO90") ||
+    norm.includes("CAP") ||
+    norm.includes("FILLER")
+  ) {
+    return {
+      type: "CAP",
+      code: "CF-01",
+      name: "CAPSULE FILLING MACHINE (CF-01)",
+      make: "ZRO90",
+      area: "AREA-CAP",
+      block: "PB2",
+      defaultRecipe: "ZRO90-STD",
+    };
+  }
+
+  // 6b. FLUID BED PROCESSOR (FBP-02)
+  if (
+    norm === "FBP-02" ||
+    norm === "FBP02" ||
+    norm === "FBP_02" ||
+    norm.includes("FBP")
+  ) {
+    return {
+      type: "FBP",
+      code: "FBP-02",
+      name: "FLUID BED PROCESSOR (FBP-02)",
+      make: "ACG PHARMA",
+      area: "AREA-GRAN",
+      block: "PB2",
+      defaultRecipe: "FBP-STD-RECIPE",
+    };
+  }
+
+  // 7. CIP SYSTEM
   if (norm.includes("CIP")) {
     return {
       type: "CIP",

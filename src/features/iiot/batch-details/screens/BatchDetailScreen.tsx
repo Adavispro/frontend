@@ -342,10 +342,11 @@ const getAlarmEventTime = (a: Record<string, unknown>): string => {
     a.occurredTime ||
     a.occurred_at ||
     a.occurredAt ||
-    a.event_time ||
-    a.eventAt ||
+    a.observed_at ||
     a.timestamp ||
+    a.event_time ||
     a.observedAt ||
+    a.eventAt ||
     a.time ||
     a.dt ||
     a.alarm_time ||
@@ -647,23 +648,26 @@ function resolveMetricLimits(
 
   // Match against Critical Parameters list
   const matchedParam = criticalParams.find((p) => {
+    if (equipmentCode && p.equipmentId && p.equipmentId.toUpperCase() !== equipmentCode.toUpperCase()) return false;
     const pCode = (p.parameterCode || "").toLowerCase().replace(/temparature/g, "temp").replace(/temperature/g, "temp").replace(/[^a-z0-9]/g, "");
     const pName = (p.parameterName || "").toLowerCase().replace(/temparature/g, "temp").replace(/temperature/g, "temp").replace(/[^a-z0-9]/g, "");
-    return pCode.includes(normKey) || normKey.includes(pCode) || pName.includes(normKey) || normKey.includes(pName);
+    return (pCode && (pCode.includes(normKey) || normKey.includes(pCode))) ||
+           (pName && (pName.includes(normKey) || normKey.includes(pName)));
   });
 
   const unit = toText(matchedParam?.unitOfMeasure) ||
-    (normKey.includes("temp") ? "°C" : normKey.includes("speed") ? "RPM" : normKey.includes("amp") ? "A" : normKey.includes("press") ? "bar" : normKey.includes("flow") ? "m³/h" : normKey.includes("moist") ? "%" : normKey.includes("time") || normKey.includes("dur") ? (normKey.includes("sec") ? "Sec" : "min") : "units");
+    (normKey.includes("temp") ? "°C" : normKey.includes("speed") ? (equipmentCode?.toUpperCase().includes("CF") ? "cpm" : "RPM") : normKey.includes("amp") ? "A" : normKey.includes("press") ? "bar" : normKey.includes("flow") ? "m³/h" : normKey.includes("moist") ? "%" : normKey.includes("weight") ? "mg" : normKey.includes("force") ? "N" : normKey.includes("time") || normKey.includes("dur") ? (normKey.includes("sec") ? "Sec" : "min") : "units");
 
   // Match against Critical Parameter Limits metadata
   const matchedLimit = limits.find((l) => {
+    if (equipmentCode && l.equipmentId && l.equipmentId.toUpperCase() !== equipmentCode.toUpperCase()) return false;
     const lCode = (l.parameterCode || "").toLowerCase().replace(/temparature/g, "temp").replace(/temperature/g, "temp").replace(/[^a-z0-9]/g, "");
     const lName = (l.parameterName || "").toLowerCase().replace(/temparature/g, "temp").replace(/temperature/g, "temp").replace(/[^a-z0-9]/g, "");
     const lLimitCode = ((l as Record<string, unknown>).parameterLimitCode as string || "").toLowerCase().replace(/temparature/g, "temp").replace(/temperature/g, "temp").replace(/[^a-z0-9]/g, "");
     return (
-      lCode.includes(normKey) || normKey.includes(lCode) ||
-      lName.includes(normKey) || normKey.includes(lName) ||
-      lLimitCode.includes(normKey) || normKey.includes(lLimitCode)
+      (lCode && (lCode.includes(normKey) || normKey.includes(lCode))) ||
+      (lName && (lName.includes(normKey) || normKey.includes(lName))) ||
+      (lLimitCode && (lLimitCode.includes(normKey) || normKey.includes(lLimitCode)))
     );
   });
 
@@ -677,11 +681,11 @@ function resolveMetricLimits(
 
   if (matchedLimit) {
     const rawLimit = matchedLimit as Record<string, unknown>;
-    const upperCriticalLimit = toNumberOrUndefined(rawLimit.upperCriticalLimit ?? rawLimit.highCriticalValue ?? rawLimit.upperLimit ?? rawLimit.maxValue);
-    const lowerCriticalLimit = toNumberOrUndefined(rawLimit.lowerCriticalLimit ?? rawLimit.lowCriticalValue ?? rawLimit.lowerLimit ?? rawLimit.minValue);
-    const upperWarningLimit = toNumberOrUndefined(rawLimit.upperWarningLimit ?? rawLimit.highWarningValue ?? rawLimit.warningHigh);
-    const lowerWarningLimit = toNumberOrUndefined(rawLimit.lowerWarningLimit ?? rawLimit.lowWarningValue ?? rawLimit.warningLow);
-    const idealTarget = toNumberOrUndefined(rawLimit.idealTarget ?? rawLimit.targetValue ?? rawLimit.floatValue ?? rawLimit.setValue ?? rawLimit.setPoint);
+    const upperCriticalLimit = toNumberOrUndefined(rawLimit.upperCriticalLimit ?? rawLimit.highCriticalValue ?? rawLimit.upperLimit ?? rawLimit.highLimit ?? rawLimit.upperLimitCritical ?? rawLimit.maxValue);
+    const lowerCriticalLimit = toNumberOrUndefined(rawLimit.lowerCriticalLimit ?? rawLimit.lowCriticalValue ?? rawLimit.lowerLimit ?? rawLimit.lowLimit ?? rawLimit.lowerLimitCritical ?? rawLimit.minValue);
+    const upperWarningLimit = toNumberOrUndefined(rawLimit.upperWarningLimit ?? rawLimit.highWarningValue ?? rawLimit.warningHigh ?? rawLimit.upperLimitWarning);
+    const lowerWarningLimit = toNumberOrUndefined(rawLimit.lowerWarningLimit ?? rawLimit.lowWarningValue ?? rawLimit.warningLow ?? rawLimit.lowerLimitWarning);
+    const idealTarget = toNumberOrUndefined(rawLimit.idealTarget ?? rawLimit.targetSetpoint ?? rawLimit.targetValue ?? rawLimit.baseValue ?? rawLimit.floatValue ?? rawLimit.setValue ?? rawLimit.setPoint);
     const idealMin = toNumberOrUndefined(rawLimit.idealMin ?? rawLimit.idealMinValue);
     const idealMax = toNumberOrUndefined(rawLimit.idealMax ?? rawLimit.idealMaxValue);
 
@@ -698,6 +702,75 @@ function resolveMetricLimits(
           idealMax,
           lowerWarningLimit,
           lowerCriticalLimit,
+        },
+      };
+    }
+  }
+
+  // --- Capsule Filling Parameters (CF-02 / CAP) ---
+  const isCapMachine = equipmentCode?.toUpperCase().includes("CF") || equipmentCode?.toUpperCase().includes("CAP");
+  if (isCapMachine) {
+    if (normKey.includes("speed")) {
+      return {
+        parameterName: "Machine Speed",
+        unit: "cpm",
+        idealTarget: 120.0,
+        limits: {
+          upperCriticalLimit: 150.0,
+          upperWarningLimit: 140.0,
+          idealTarget: 120.0,
+          idealMin: 50.0,
+          idealMax: 150.0,
+          lowerWarningLimit: 60.0,
+          lowerCriticalLimit: 50.0,
+        },
+      };
+    }
+    if (normKey.includes("weight")) {
+      return {
+        parameterName: "Filling Weight",
+        unit: "mg",
+        idealTarget: 250.0,
+        limits: {
+          upperCriticalLimit: 400.0,
+          upperWarningLimit: 350.0,
+          idealTarget: 250.0,
+          idealMin: 100.0,
+          idealMax: 400.0,
+          lowerWarningLimit: 150.0,
+          lowerCriticalLimit: 100.0,
+        },
+      };
+    }
+    if (normKey.includes("vacuum")) {
+      return {
+        parameterName: "Separation Vacuum",
+        unit: "bar",
+        idealTarget: -0.6,
+        limits: {
+          upperCriticalLimit: -0.2,
+          upperWarningLimit: -0.3,
+          idealTarget: -0.6,
+          idealMin: -0.8,
+          idealMax: -0.2,
+          lowerWarningLimit: -0.7,
+          lowerCriticalLimit: -0.8,
+        },
+      };
+    }
+    if (normKey.includes("force")) {
+      return {
+        parameterName: "Tamping Force",
+        unit: "N",
+        idealTarget: 45.0,
+        limits: {
+          upperCriticalLimit: 80.0,
+          upperWarningLimit: 70.0,
+          idealTarget: 45.0,
+          idealMin: 10.0,
+          idealMax: 80.0,
+          lowerWarningLimit: 20.0,
+          lowerCriticalLimit: 10.0,
         },
       };
     }
@@ -999,19 +1072,93 @@ function resolveMetricLimits(
     };
   }
 
-  if (normKey.includes("atomairpress") || normKey.includes("atomizingpressure") || normKey.includes("atomizationairpressure")) {
+  if (
+    normKey.includes("atomairpress") ||
+    normKey.includes("atomizingpressure") ||
+    normKey.includes("atomising") ||
+    normKey.includes("atomizationairpressure") ||
+    normKey.includes("atomisingairpressure")
+  ) {
     return {
-      parameterName: "Atomizing Pressure",
+      parameterName: "Atomising Air Pressure",
       unit: "bar",
-      idealTarget: 2.5,
+      idealTarget: 1.6,
       limits: {
-        upperCriticalLimit: 3.0,
+        upperCriticalLimit: 3.3,
         upperWarningLimit: 2.8,
-        idealTarget: 2.5,
-        idealMin: 2.0,
-        idealMax: 3.0,
-        lowerWarningLimit: 2.0,
-        lowerCriticalLimit: 2.0,
+        idealTarget: 1.6,
+        idealMin: 1.5,
+        idealMax: 3.3,
+        lowerWarningLimit: 1.5,
+        lowerCriticalLimit: 1.2,
+      },
+    };
+  }
+
+  if (normKey.includes("dehum") || normKey.includes("dehumidification")) {
+    return {
+      parameterName: "Dehumidification Temperature",
+      unit: "°C",
+      idealTarget: 30.0,
+      limits: {
+        upperCriticalLimit: 45.0,
+        upperWarningLimit: 40.0,
+        idealTarget: 30.0,
+        idealMin: 15.0,
+        idealMax: 45.0,
+        lowerWarningLimit: 20.0,
+        lowerCriticalLimit: 15.0,
+      },
+    };
+  }
+
+  if (normKey.includes("dewpoint") || normKey.includes("inletairdewpoint")) {
+    return {
+      parameterName: "Inlet Air Dewpoint Temp.",
+      unit: "°C",
+      idealTarget: 0.0,
+      limits: {
+        upperCriticalLimit: 15.0,
+        upperWarningLimit: 10.0,
+        idealTarget: 0.0,
+        idealMin: -10.0,
+        idealMax: 15.0,
+        lowerWarningLimit: -5.0,
+        lowerCriticalLimit: -10.0,
+      },
+    };
+  }
+
+  if (normKey.includes("spraypump") || normKey.includes("spray_pump")) {
+    return {
+      parameterName: "Spray Pump Speed",
+      unit: "RPM",
+      idealTarget: 3.0,
+      limits: {
+        upperCriticalLimit: 10.0,
+        upperWarningLimit: 6.0,
+        idealTarget: 3.0,
+        idealMin: 0.0,
+        idealMax: 10.0,
+        lowerWarningLimit: 0.0,
+        lowerCriticalLimit: 0.0,
+      },
+    };
+  }
+
+  if (normKey.includes("sprayqty") || normKey.includes("sprayquantity")) {
+    return {
+      parameterName: "Spray Quantity Total",
+      unit: "kg",
+      idealTarget: 383.8,
+      limits: {
+        upperCriticalLimit: 450.0,
+        upperWarningLimit: 400.0,
+        idealTarget: 383.8,
+        idealMin: 0.0,
+        idealMax: 450.0,
+        lowerWarningLimit: 0.0,
+        lowerCriticalLimit: 0.0,
       },
     };
   }
@@ -1267,7 +1414,8 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
   }, [targetEquipmentCode]);
 
   const isRmg = eqMeta.type === "RMG";
-  const isFbd = eqMeta.type === "FBD";
+  const isFbd = eqMeta.type === "FBD" || eqMeta.type === "FBP";
+  const isFbp = eqMeta.type === "FBP";
   const isBle = eqMeta.type === "BLE";
   const isComp = eqMeta.type === "COMP";
   const isCoat = eqMeta.type === "COAT";
@@ -1333,7 +1481,7 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
     const hasOperator = userRoles.some((r) => r.includes("OPERATOR"));
 
     if (hasApprover && !hasReviewer && !hasOperator) {
-      return "QA_APPROVER";
+      return "FINAL_REVIEWER";
     }
     if (hasReviewer && !hasApprover && !hasOperator) {
       return "PRODUCTION_REVIEWER";
@@ -1343,12 +1491,12 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
     }
 
     if (activeStatus === "PENDING_APPROVAL" || activeStatus === "REVIEWER_REVIEWED") {
-      return "QA_APPROVER";
+      return "FINAL_REVIEWER";
     }
     if (activeStatus === "UNDER_REVIEW" || activeStatus === "IN_REVIEW") {
       return "PRODUCTION_REVIEWER";
     }
-    if (hasApprover) return "QA_APPROVER";
+    if (hasApprover) return "FINAL_REVIEWER";
     if (hasReviewer) return "PRODUCTION_REVIEWER";
     return "PRODUCTION_OPERATOR";
   }, [userRoles, activeStatus]);
@@ -1359,7 +1507,7 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
     if (userRoles.some((r) => r.includes("APPROVER")) && !userRoles.some((r) => r.includes("OPERATOR") || r.includes("REVIEWER"))) {
       return true;
     }
-    return roleScope === "QA_APPROVER";
+    return roleScope === "FINAL_REVIEWER";
   }, [userRoles, roleScope]);
 
   const isReviewerRole = useMemo(() => {
@@ -1595,123 +1743,164 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
     if (!queryBatchNo) return;
     setIsLoading(true);
     try {
-      // 1. Fetch batch summary records
-      const summaries = await getBatchSummaryPaginated({
-        batchNo: queryBatchNo,
-        ...(queryLotNo ? { lotNo: queryLotNo } : {}),
-      });
+      const knownEquipment = selectedEquipmentCode || queryEquipmentCode;
 
-      const currentSummary =
-        summaries.find(
-          (s) => s.batchNo === queryBatchNo && (!queryLotNo || s.lotNo === queryLotNo),
-        ) || summaries[0] || null;
-      setBatchSummary(currentSummary);
-
-      const targetEquipment =
-        selectedEquipmentCode || queryEquipmentCode || currentSummary?.equipmentId || "G5RMG";
-
-      // 2. Fetch CPP parameters (supports up to 50,000 time series telemetry records)
-      try {
+      // Helper to fetch remaining details concurrently once targetEquipment is known
+      const fetchDetails = async (targetEq: string) => {
         const isLotQuerySpecific = Boolean(
           queryLotNo &&
           queryLotNo !== "NA" &&
           queryLotNo !== "null" &&
           queryLotNo.trim().toUpperCase() !== queryBatchNo.trim().toUpperCase()
         );
-        const cpp = await getCppDataPaginated(targetEquipment, {
-          batchNo: queryBatchNo,
-          limit: 50000,
-          ...(isLotQuerySpecific ? { lotNo: queryLotNo } : {}),
-        }).catch(() => []);
-        setCppRecords(cpp || []);
-        if (cpp && cpp.length > 0) {
-          const firstRec = cpp[0] as unknown as Record<string, unknown>;
-          const metricsObj = (firstRec.metrics as Record<string, unknown>) || firstRec;
-          const metaKeys = new Set([
-            "id", "_id", "observedAt", "observed_at", "TIME", "time", "timestamp", "record_id",
-            "batchNo", "batch_no", "lotNo", "lot_no", "equipmentCode", "equipment_code",
-            "equipmentId", "equipment_id", "status", "Status", "meta", "tenantId", "plantId", "blockId"
-          ]);
-          const keys = Object.keys(metricsObj).filter((k) => !metaKeys.has(k) && typeof metricsObj[k] !== "object");
-          if (keys.length > 0 && !selectedTrendMetric) {
-            setSelectedTrendMetric(keys[0]);
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load CPP records", err);
-        setCppRecords([]);
-      }
 
-      // 3. Fetch Critical Parameters & Limits metadata
-      try {
-        const [paramsRes, limitsRes] = await Promise.allSettled([
-          getCriticalParameters({ equipmentId: targetEquipment }),
-          getCriticalParameterLimits({ equipmentId: targetEquipment }),
+        const [
+          cppRes,
+          paramsRes,
+          limitsRes,
+          alarmsRes,
+          eventsRes,
+          auditRes,
+          histRes,
+          actionsRes
+        ] = await Promise.allSettled([
+          // 1. Fetch CPP parameters
+          getCppDataPaginated(targetEq, {
+            batchNo: queryBatchNo,
+            limit: 50000,
+            ...(isLotQuerySpecific ? { lotNo: queryLotNo } : {}),
+          }),
+          // 2. Fetch Critical Parameters
+          getCriticalParameters({ equipmentId: targetEq }),
+          // 3. Fetch Parameter Limits
+          getCriticalParameterLimits({ equipmentId: targetEq }),
+          // 4a. Fetch Alarm events for equipment
+          getAlarmEventDataPaginated(targetEq, {
+            eventCategory: "ALARM",
+            limit: 5000,
+          }),
+          // 4b. Fetch Equipment Event Data
+          getAlarmEventDataPaginated(targetEq, {
+            eventCategory: "EVENT",
+            limit: 5000,
+          }),
+          // 5. Fetch complete Audit Trail
+          getWorkflowAuditTrail({
+            batchNo: queryBatchNo,
+            ...(queryLotNo ? { lotNo: queryLotNo } : {}),
+            equipmentCode: targetEq,
+          }),
+          // 6a. Fetch Workflow Instance & History
+          getWorkflowInstanceAndHistory({
+            batchNo: queryBatchNo,
+            lotNo: queryLotNo,
+            equipmentCode: targetEq,
+          }),
+          // 6b. Fetch Allowed Actions
+          getAllowedActions({
+            batchNo: queryBatchNo,
+            lotNo: queryLotNo,
+            equipmentCode: targetEq,
+          }),
         ]);
+
+        if (cppRes.status === "fulfilled" && cppRes.value) {
+          const cpp = cppRes.value || [];
+          setCppRecords(cpp);
+          if (cpp.length > 0) {
+            const firstRec = cpp[0] as unknown as Record<string, unknown>;
+            const metricsObj = (firstRec.metrics as Record<string, unknown>) || firstRec;
+            const metaKeys = new Set([
+              "id", "_id", "observedAt", "observed_at", "TIME", "time", "timestamp", "record_id",
+              "batchNo", "batch_no", "lotNo", "lot_no", "equipmentCode", "equipment_code",
+              "equipmentId", "equipment_id", "status", "Status", "meta", "tenantId", "plantId", "blockId"
+            ]);
+            const keys = Object.keys(metricsObj).filter((k) => !metaKeys.has(k) && typeof metricsObj[k] !== "object");
+            if (keys.length > 0 && !selectedTrendMetric) {
+              setSelectedTrendMetric(keys[0]);
+            }
+          }
+        } else {
+          if (cppRes.status === "rejected") console.error("Failed to load CPP records", cppRes.reason);
+          setCppRecords([]);
+        }
+
         if (paramsRes.status === "fulfilled" && paramsRes.value) {
           setCriticalParams(paramsRes.value);
+        } else if (paramsRes.status === "rejected") {
+          console.error("Failed to load parameter limits metadata", paramsRes.reason);
         }
+
         if (limitsRes.status === "fulfilled" && limitsRes.value) {
           setParamLimits(limitsRes.value);
+        } else if (limitsRes.status === "rejected") {
+          console.error("Failed to load parameter limits metadata", limitsRes.reason);
         }
-      } catch (err) {
-        console.error("Failed to load parameter limits metadata", err);
-      }
 
-      // 4a. Fetch Alarm events for equipment
-      try {
-        const alarms = await getAlarmEventDataPaginated(targetEquipment, {
-          eventCategory: "ALARM",
-          limit: 5000,
-        }).catch(() => []);
-        setAlarmRecords((alarms || []) as unknown as AlarmEventRecord[]);
-      } catch (err) {
-        console.error("Failed to load Alarm events", err);
-        setAlarmRecords([]);
-      }
+        if (alarmsRes.status === "fulfilled" && alarmsRes.value) {
+          setAlarmRecords((alarmsRes.value || []) as unknown as AlarmEventRecord[]);
+        } else {
+          if (alarmsRes.status === "rejected") console.error("Failed to load Alarm events", alarmsRes.reason);
+          setAlarmRecords([]);
+        }
 
-      // 4b. Fetch Equipment Event Data (PLC Audit Events)
-      try {
-        const events = await getAlarmEventDataPaginated(targetEquipment, {
-          eventCategory: "EVENT",
-          limit: 5000,
-        }).catch(() => []);
-        setEventDataRecords((events || []) as unknown as Record<string, unknown>[]);
-      } catch (err) {
-        console.error("Failed to load Equipment Event Data", err);
-        setEventDataRecords([]);
-      }
+        if (eventsRes.status === "fulfilled" && eventsRes.value) {
+          setEventDataRecords((eventsRes.value || []) as unknown as Record<string, unknown>[]);
+        } else {
+          if (eventsRes.status === "rejected") console.error("Failed to load Equipment Event Data", eventsRes.reason);
+          setEventDataRecords([]);
+        }
 
-      // 5. Fetch complete Audit Trail based on batchNo and lotNo
-      try {
-        const audit = await getWorkflowAuditTrail({
-          batchNo: queryBatchNo,
-          ...(queryLotNo ? { lotNo: queryLotNo } : {}),
-          ...(queryEquipmentCode ? { equipmentCode: queryEquipmentCode } : {}),
+        if (auditRes.status === "fulfilled" && auditRes.value) {
+          setAuditEvents(auditRes.value || []);
+        } else if (auditRes.status === "rejected") {
+          console.error("Failed to load Audit trail", auditRes.reason);
+        }
+
+        if (histRes.status === "fulfilled" && histRes.value) {
+          setWorkflowInstance(histRes.value.instance || null);
+          setActionHistory(histRes.value.history || []);
+        } else if (histRes.status === "rejected") {
+          console.error("Failed to load workflow state history", histRes.reason);
+        }
+
+        if (actionsRes.status === "fulfilled" && actionsRes.value) {
+          setAllowedActions(actionsRes.value || []);
+        } else if (actionsRes.status === "rejected") {
+          console.error("Failed to load allowed actions", actionsRes.reason);
+        }
+      };
+
+      // Summary fetch promise
+      const summaryPromise = getBatchSummaryPaginated({
+        batchNo: queryBatchNo,
+        ...(queryLotNo ? { lotNo: queryLotNo } : {}),
+      })
+        .then((summaries) => {
+          return (
+            summaries.find(
+              (s) => s.batchNo === queryBatchNo && (!queryLotNo || s.lotNo === queryLotNo),
+            ) || summaries[0] || null
+          );
+        })
+        .catch((err) => {
+          console.error("Failed to load batch summary", err);
+          return null;
         });
-        setAuditEvents(audit);
-      } catch (err) {
-        console.error("Failed to load Audit trail", err);
-      }
 
-      // 6. Fetch Workflow Instance State Machine History & Allowed Actions
-      try {
-        const histData = await getWorkflowInstanceAndHistory({
-          batchNo: queryBatchNo,
-          lotNo: queryLotNo,
-          equipmentCode: targetEquipment,
-        });
-        setWorkflowInstance(histData.instance || null);
-        setActionHistory(histData.history || []);
-
-        const actions = await getAllowedActions({
-          batchNo: queryBatchNo,
-          lotNo: queryLotNo,
-          equipmentCode: targetEquipment,
-        });
-        setAllowedActions(actions);
-      } catch (err) {
-        console.error("Failed to load workflow state history & actions", err);
+      if (knownEquipment) {
+        // Equipment code already known from route parameters: fire ALL requests concurrently!
+        const [summaryResult] = await Promise.all([
+          summaryPromise,
+          fetchDetails(knownEquipment),
+        ]);
+        setBatchSummary(summaryResult);
+      } else {
+        // Equipment code needs to be resolved from summary first
+        const summaryResult = await summaryPromise;
+        setBatchSummary(summaryResult);
+        const resolvedEquipment = summaryResult?.equipmentId || "G5RMG";
+        await fetchDetails(resolvedEquipment);
       }
     } catch (err) {
       console.error("Error loading batch details", err);
@@ -2200,31 +2389,31 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
   const stageStartTime = useMemo(() => {
     if (currentStage?.stageStartAt) return toDisplayDate(currentStage.stageStartAt);
     if (currentStage?.startTime) return toDisplayDate(currentStage.startTime);
-    if (eqMeta.type === "FBD") return "09/02/2026 18:44:45";
+    if (batchSummary?.batchStartAt) return toDisplayDate(batchSummary.batchStartAt);
+    if (eqMeta.type === "FBD" || eqMeta.type === "FBP") return "30/10/2026 19:40:02";
     if (eqMeta.type === "BLE") return "11/02/2026 09:04:55";
     if (eqMeta.type === "COMP") return "11/02/2026 14:15:00";
     if (eqMeta.type === "COAT") return "12/02/2026 08:30:00";
-    return toDisplayDate(batchSummary?.batchStartAt) || "09/02/2026 16:04:17";
+    return "09/02/2026 16:04:17";
   }, [currentStage, eqMeta.type, batchSummary?.batchStartAt]);
 
   const stageEndTime = useMemo(() => {
     if (currentStage?.stageEndAt) return toDisplayDate(currentStage.stageEndAt);
     if (currentStage?.endTime) return toDisplayDate(currentStage.endTime);
-    if (eqMeta.type === "FBD") return "09/02/2026 23:47:01";
+    if (batchSummary?.batchEndAt) return toDisplayDate(batchSummary.batchEndAt);
+    if (eqMeta.type === "FBD" || eqMeta.type === "FBP") return "31/10/2026 13:09:04";
     if (eqMeta.type === "BLE") return "11/02/2026 11:02:36";
     if (eqMeta.type === "COMP") return "11/02/2026 18:45:20";
     if (eqMeta.type === "COAT") return "12/02/2026 12:45:30";
-    return toDisplayDate(batchSummary?.batchEndAt) || "09/02/2026 19:05:40";
+    return "09/02/2026 19:05:40";
   }, [currentStage, eqMeta.type, batchSummary?.batchEndAt]);
 
   const stageDuration = useMemo(() => {
     if (currentStage?.duration) return String(currentStage.duration);
-    if (currentStage?.stageStartAt && currentStage?.stageEndAt) {
-      const diffMs = Math.max(
-        0,
-        new Date(String(currentStage.stageEndAt)).getTime() -
-          new Date(String(currentStage.stageStartAt)).getTime()
-      );
+    const sRaw = currentStage?.stageStartAt || currentStage?.startTime || batchSummary?.batchStartAt;
+    const eRaw = currentStage?.stageEndAt || currentStage?.endTime || batchSummary?.batchEndAt;
+    if (sRaw && eRaw) {
+      const diffMs = Math.max(0, new Date(String(eRaw)).getTime() - new Date(String(sRaw)).getTime());
       if (!isNaN(diffMs) && diffMs > 0) {
         const hours = Math.floor(diffMs / 3600000);
         const minutes = Math.floor((diffMs % 3600000) / 60000);
@@ -2232,12 +2421,12 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
         return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
       }
     }
-    if (eqMeta.type === "FBD") return "05:02:16";
+    if (eqMeta.type === "FBD" || eqMeta.type === "FBP") return "17:29:02";
     if (eqMeta.type === "BLE") return "01:57:41";
     if (eqMeta.type === "COMP") return "04:30:20";
     if (eqMeta.type === "COAT") return "04:15:30";
     return "03:01:23";
-  }, [currentStage, eqMeta.type]);
+  }, [currentStage, eqMeta.type, batchSummary?.batchStartAt, batchSummary?.batchEndAt]);
 
   const resolvedOperator = useMemo(() => {
     const rawOperator = toText(
@@ -2249,7 +2438,7 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
     );
 
     if (!rawOperator || rawOperator === "Operator User 01") {
-      if (eqMeta.type === "FBD") return "Production Operator 2";
+      if (eqMeta.type === "FBD" || eqMeta.type === "FBP") return "Production Operator 2";
       if (eqMeta.type === "BLE") return "Production Operator 3";
       if (eqMeta.type === "COMP") return "Production Operator 4";
       if (eqMeta.type === "COAT") return "Production Operator 5";
@@ -2260,7 +2449,7 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
     if (rawOperator === "PRODUCTION_OPERATOR_2") return "Production Operator 2";
     if (rawOperator === "PRODUCTION_OPERATOR_3") return "Production Operator 3";
     if (rawOperator === "PRODUCTION_REVIEWER_1") return "Production Reviewer 1";
-    if (rawOperator === "QA_APPROVER_1") return "QA Approver 1";
+    if (rawOperator === "FINAL_REVIEWER_1") return "Final Reviewer 1";
 
     return rawOperator.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   }, [currentStage, batchSummary, cppRecords, eqMeta.type]);
@@ -2463,6 +2652,19 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
 
     if (auditEvents && auditEvents.length > 0) {
       for (const a of auditEvents) {
+        const act = toText(a.action || a.actionCode).toUpperCase();
+        if (
+          act === "ASSIGN_TO_ME" ||
+          act === "RELEASE_ASSIGNMENT" ||
+          act === "SUBMIT_FOR_REVIEW" ||
+          act === "SUBMIT_FOR_APPROVAL" ||
+          act === "APPROVE" ||
+          act === "REJECT" ||
+          act === "REVIEW" ||
+          act.includes("REQUEST_INFO")
+        ) {
+          continue;
+        }
         const key = `${toText(a.userId)}_${toText(a.action || a.actionCode)}_${toText(a.timestamp)}`;
         if (!existingKeys.has(key)) {
           list.push(a);
@@ -2585,6 +2787,14 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
   // Dynamic Available Metrics
   const availableMetricsList = useMemo(() => {
     if (cppRecords.length === 0) return [];
+    if (eqMeta.type === "CAP") {
+      return [
+        { key: "SPEED", label: "Machine Speed", unit: "cpm", idealTarget: 120.0 },
+        { key: "WEIGHT", label: "Filling Weight", unit: "mg", idealTarget: 250.0 },
+        { key: "VACUUM", label: "Separation Vacuum", unit: "bar", idealTarget: -0.6 },
+        { key: "FORCE", label: "Tamping Force", unit: "N", idealTarget: 45.0 },
+      ];
+    }
     const firstRec = cppRecords[0] as unknown as Record<string, unknown>;
     const metricsObj = (firstRec.metrics as Record<string, unknown>) || firstRec;
     const metaKeys = new Set([
@@ -2608,6 +2818,22 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
   const activeCols = useMemo(() => {
     if (availableMetricsList.length > 0) return availableMetricsList;
     switch (eqMeta.type) {
+      case "FBP":
+        return [
+          { key: "Inlet Air Temperature (Set Point)", label: "Inlet Air Temp (SP)", unit: "°C", idealTarget: 40 },
+          { key: "Inlet Air Temperature", label: "Inlet Air Temp (Actual)", unit: "°C", idealTarget: 40 },
+          { key: "Product Temperature", label: "Product Temp (Actual)", unit: "°C", idealTarget: 31 },
+          { key: "Exhaust Air Temperature", label: "Exhaust Air Temp (Actual)", unit: "°C", idealTarget: 32 },
+          { key: "Inlet Air Flow (Tower) (Set Point)", label: "Inlet Air Flow (SP)", unit: "CFM", idealTarget: 3000 },
+          { key: "Inlet Air Flow (Tower)", label: "Inlet Air Flow (Actual)", unit: "CFM", idealTarget: 3000 },
+          { key: "Spray Pump Speed", label: "Spray Pump Speed", unit: "RPM", idealTarget: 15 },
+          { key: "Spray Rate", label: "Spray Rate", unit: "g/min", idealTarget: 600 },
+          { key: "Atomising Air Pressure", label: "Atomising Air Pressure", unit: "bar", idealTarget: 2.0 },
+          { key: "Dehumidification Temperature", label: "Dehumidification Temp", unit: "°C", idealTarget: 28 },
+          { key: "Inlet Air Humidity RH.", label: "Inlet Air Humidity RH", unit: "%", idealTarget: 30 },
+          { key: "Inlet Air Dewpoint Temp.", label: "Inlet Air Dewpoint Temp", unit: "°C", idealTarget: 0 },
+          { key: "Spray Quantity Total", label: "Spray Quantity Total", unit: "kg", idealTarget: 425 },
+        ];
       case "FBD":
         return [
           { key: "Inlet_Air_Temp", label: "Inlet Air Temperature", unit: "°C", idealTarget: 60 },
@@ -2866,7 +3092,7 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
         const isOperator = isOperatorRole;
 
         const bannerRoleTitle = isApprover ? "APPROVER" : isReviewer ? "REVIEWER" : "OPERATOR";
-        const roleDisplay = isApprover ? "QA Approver" : isReviewer ? "Production Reviewer" : "Production Operator";
+        const roleDisplay = isApprover ? "Final Reviewer" : isReviewer ? "Production Reviewer" : "Production Operator";
         const actionLabel = isApprover ? "QA APPROVAL" : isReviewer ? "REVIEW" : "OPERATION";
         const buttonLabel = isApprover ? "Assign Task to Me / Start Approval" : isReviewer ? "Assign Task to Me / Start Review" : "Assign Task to Me / Start Operation";
         const isAssignableStage = activeStatus !== "COMPLETED" && activeStatus !== "REJECTED";
@@ -3311,13 +3537,13 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
                   Recipe Parameter Settings (Setpoint Specifications)
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Recipe: <strong className="text-slate-600 font-mono">{toText(batchSummary?.productCode) || "STFS7000"}</strong> &bull; Equipment:{" "}
+                  Recipe: <strong className="text-slate-600 font-mono">{toText(batchSummary?.productName || batchSummary?.recipeName || batchSummary?.productCode) || (eqMeta.type === "CAP" ? "Venlafaxine150mg capsules" : "STFS7000")}</strong> &bull; Equipment:{" "}
                   <strong className="text-slate-600 font-mono">{targetEquipmentCode}</strong>
                 </p>
               </div>
             </div>
 
-            {eqMeta.type === "FBD" ? (
+            {eqMeta.type === "FBD" || eqMeta.type === "FBP" ? (
               <div className="overflow-hidden border border-slate-200 rounded-xl max-w-3xl">
                 <table className="w-full text-left text-xs text-slate-700">
                   <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
@@ -3327,16 +3553,28 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    <tr><td className="py-2 px-3.5 font-medium">PROCESS TIME (MIN)</td><td className="py-2 px-3.5 text-right font-mono font-bold">500</td></tr>
-                    <tr><td className="py-2 px-3.5 font-medium">AIR DRY TIME (MIN)</td><td className="py-2 px-3.5 text-right font-mono font-bold">5</td></tr>
-                    <tr><td className="py-2 px-3.5 font-medium">COOLING TIME (MIN)</td><td className="py-2 px-3.5 text-right font-mono font-bold">0</td></tr>
-                    <tr><td className="py-2 px-3.5 font-medium">SHAKE INTERVAL (MIN)</td><td className="py-2 px-3.5 text-right font-mono font-bold">10</td></tr>
-                    <tr><td className="py-2 px-3.5 font-medium">SHAKE DURATION (SEC)</td><td className="py-2 px-3.5 text-right font-mono font-bold">30</td></tr>
-                    <tr><td className="py-2 px-3.5 font-medium">END SHAKE TIME (SEC)</td><td className="py-2 px-3.5 text-right font-mono font-bold">60</td></tr>
-                    <tr><td className="py-2 px-3.5 font-medium">INLET TEMPERATURE (°C)</td><td className="py-2 px-3.5 text-right font-mono font-bold">60</td></tr>
-                    <tr><td className="py-2 px-3.5 font-medium">EXHAUST TEMPERATURE (°C)</td><td className="py-2 px-3.5 text-right font-mono font-bold">50</td></tr>
-                    <tr><td className="py-2 px-3.5 font-medium">INLET ALARM TEMPERATURE (°C)</td><td className="py-2 px-3.5 text-right font-mono font-bold">65</td></tr>
-                    <tr><td className="py-2 px-3.5 font-medium">PRINT INTERVAL (MIN)</td><td className="py-2 px-3.5 text-right font-mono font-bold">5</td></tr>
+                    {Array.isArray((batchSummary as unknown as Record<string, unknown>)?.recipeParameters) &&
+                    ((batchSummary as unknown as Record<string, unknown>).recipeParameters as Array<{ parameter: string; displayValue: string }>).length > 0 ? (
+                      ((batchSummary as unknown as Record<string, unknown>).recipeParameters as Array<{ parameter: string; displayValue: string }>).map((p, idx) => (
+                        <tr key={`fbp_param_${idx}`}>
+                          <td className="py-2 px-3.5 font-medium">{p.parameter}</td>
+                          <td className="py-2 px-3.5 text-right font-mono font-bold">{p.displayValue}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <>
+                        <tr><td className="py-2 px-3.5 font-medium">INLET AIR TEMPERATURE (°C)</td><td className="py-2 px-3.5 text-right font-mono font-bold">32.0 - 58.0</td></tr>
+                        <tr><td className="py-2 px-3.5 font-medium">PRODUCT TEMPERATURE FB (°C)</td><td className="py-2 px-3.5 text-right font-mono font-bold">25.0 - 45.0</td></tr>
+                        <tr><td className="py-2 px-3.5 font-medium">EXHAUST AIR TEMPERATURE (°C)</td><td className="py-2 px-3.5 text-right font-mono font-bold">25.0 - 55.0</td></tr>
+                        <tr><td className="py-2 px-3.5 font-medium">INLET AIR FLOW (TOWER) (CFM)</td><td className="py-2 px-3.5 text-right font-mono font-bold">2050 - 3300</td></tr>
+                        <tr><td className="py-2 px-3.5 font-medium">SPRAY PUMP SPEED (RPM)</td><td className="py-2 px-3.5 text-right font-mono font-bold">3 - 22</td></tr>
+                        <tr><td className="py-2 px-3.5 font-medium">SPRAY RATE (g/min)</td><td className="py-2 px-3.5 text-right font-mono font-bold">0 - 935</td></tr>
+                        <tr><td className="py-2 px-3.5 font-medium">ATOMISING AIR PRESSURE (bar)</td><td className="py-2 px-3.5 text-right font-mono font-bold">1.6 - 2.3</td></tr>
+                        <tr><td className="py-2 px-3.5 font-medium">DEHUMIDIFICATION TEMPERATURE (°C)</td><td className="py-2 px-3.5 text-right font-mono font-bold">27.0 - 45.0</td></tr>
+                        <tr><td className="py-2 px-3.5 font-medium">INLET AIR HUMIDITY RH. (%)</td><td className="py-2 px-3.5 text-right font-mono font-bold">0.0 - 45.0</td></tr>
+                        <tr><td className="py-2 px-3.5 font-medium">SPRAY QUANTITY TOTAL (kg)</td><td className="py-2 px-3.5 text-right font-mono font-bold">Trip &gt;= Target</td></tr>
+                      </>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -3483,6 +3721,157 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
                   </table>
                 </div>
               </div>
+            ) : eqMeta.type === "CAP" && Array.isArray((batchSummary as Record<string, unknown> | null)?.recipeSections) && ((batchSummary as Record<string, unknown>).recipeSections as Array<{ section?: string; parameters?: Array<{ parameter?: string; value_string?: string; value_numeric?: number | null }> }>).length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {((batchSummary as Record<string, unknown>).recipeSections as Array<{ section?: string; parameters?: Array<{ parameter?: string; value_string?: string; value_numeric?: number | null }> }>).map((sec, sIdx) => (
+                  <div key={sec.section || sIdx} className="overflow-hidden border border-slate-200 rounded-xl">
+                    <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase flex items-center justify-between">
+                      <span>{sec.section || "RECIPE PARAMETERS"}</span>
+                      <span className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border ${sIdx === 0 ? "text-indigo-600 bg-indigo-50 border-indigo-200" : "text-emerald-600 bg-emerald-50 border-emerald-200"}`}>
+                        {sIdx === 0 ? (eqMeta.code === "CF-01" ? "ZRO90 (SR. NO. 11)" : "ACG PAM AF-90T") : "INTERLOCKS ACTIVE"}
+                      </span>
+                    </div>
+                    <table className="w-full text-left text-xs text-slate-700">
+                      <tbody className="divide-y divide-slate-100">
+                        {(sec.parameters || []).map((p, pIdx) => (
+                          <tr key={p.parameter || pIdx}>
+                            <td className="py-2 px-3.5 font-medium">{p.parameter || "-"}</td>
+                            <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">
+                              {p.value_string ?? (p.value_numeric != null ? String(p.value_numeric) : "-")}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+            ) : eqMeta.type === "CAP" ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="overflow-hidden border border-slate-200 rounded-xl">
+                  <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase flex items-center justify-between">
+                    <span>OPERATIONAL SETPOINTS &amp; DOSING SPECIFICATIONS</span>
+                    <span className="text-[10px] font-mono font-semibold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
+                      {eqMeta.code === "CF-01" ? "ZRO90 (SR. NO. 11)" : "ACG PAM AF-90T"}
+                    </span>
+                  </div>
+                  <table className="w-full text-left text-xs text-slate-700">
+                    <tbody className="divide-y divide-slate-100">
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">MACHINE SPEED SETPOINT</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">120 CPM</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">TARGET FILL WEIGHT (DOSE)</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-indigo-700">
+                          {(() => {
+                            const r = toText(batchSummary?.productName || batchSummary?.recipeName || batchSummary?.productCode).toLowerCase();
+                            if (r.includes("trandolapril")) return "200.0 mg";
+                            if (r.includes("37.5") || r.includes("375")) return "37.5 mg";
+                            if (r.includes("150")) return "150.0 mg";
+                            if (r.includes("75")) return "75.0 mg";
+                            return "250.0 mg";
+                          })()}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">WEIGHT ACCEPTANCE RANGE</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">
+                          {(() => {
+                            const r = toText(batchSummary?.productName || batchSummary?.recipeName || batchSummary?.productCode).toLowerCase();
+                            if (r.includes("trandolapril")) return "194.0 - 206.0 mg (±3%)";
+                            if (r.includes("37.5") || r.includes("375")) return "36.4 - 38.6 mg (±3%)";
+                            if (r.includes("150")) return "145.5 - 154.5 mg (±3%)";
+                            if (r.includes("75")) return "72.8 - 77.2 mg (±3%)";
+                            return "100.0 - 400.0 mg";
+                          })()}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">TAMPING PIN FORCE SETPOINT</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">45.0 N <span className="text-[10px] text-slate-400 font-normal">(10 - 80 N)</span></td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">SEPARATION VACUUM LEVEL</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">-0.6 bar <span className="text-[10px] text-slate-400 font-normal">(-0.8 to -0.2 bar)</span></td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">DOSING DISC BORE DEPTH</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">18.0 mm</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">POWDER FEEDER AGITATOR SPEED</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">25 RPM (Auto)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">MAIN AIR SUPPLY PRESSURE</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">6.0 bar <span className="text-[10px] text-slate-400 font-normal">(Min: 5.0 bar)</span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="overflow-hidden border border-slate-200 rounded-xl">
+                  <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase flex items-center justify-between">
+                    <span>CAPSULE FORMAT &amp; MACHINE CONTROL LIMITS</span>
+                    <span className="text-[10px] font-mono font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">INTERLOCKS ACTIVE</span>
+                  </div>
+                  <table className="w-full text-left text-xs text-slate-700">
+                    <tbody className="divide-y divide-slate-100">
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">CAPSULE SIZE / FORMAT</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">
+                          {(() => {
+                            const r = toText(batchSummary?.productName || batchSummary?.recipeName || batchSummary?.productCode).toLowerCase();
+                            if (r.includes("trandolapril")) return "Size 4 (Hard Gelatin / HPMC)";
+                            if (r.includes("37.5") || r.includes("375")) return "Size 2 (Hard Gelatin / HPMC)";
+                            if (r.includes("150")) return "Size 0 (Hard Gelatin / HPMC)";
+                            if (r.includes("75")) return "Size 1 (Hard Gelatin / HPMC)";
+                            return "Size 0 (Standard)";
+                          })()}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">CLOSED CAPSULE LOCK LENGTH</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">
+                          {(() => {
+                            const r = toText(batchSummary?.productName || batchSummary?.recipeName || batchSummary?.productCode).toLowerCase();
+                            if (r.includes("trandolapril")) return "14.3 mm (±0.4 mm)";
+                            if (r.includes("37.5") || r.includes("375")) return "18.0 mm (±0.4 mm)";
+                            if (r.includes("150")) return "21.6 mm (±0.4 mm)";
+                            if (r.includes("75")) return "19.4 mm (±0.4 mm)";
+                            return "21.6 mm (±0.4 mm)";
+                          })()}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">LOW POWDER LEVEL SENSOR</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-emerald-700">Stop Active (Interlock)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">LOW CAPSULE HOPPER LEVEL</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-emerald-700">Stop Active (Interlock)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">SAFETY GUARD INTERLOCK</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-rose-700">Emergency Stop Active</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">VACUUM FAULT TRIP THRESHOLD</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-amber-700">&gt; -0.2 bar (Auto Reject)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">OVERLOAD TORQUE DETECTION</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-emerald-700">Trip Machine (Active)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3.5 font-medium">EMPTY CAPSULE EJECTION BLOW-OFF</td>
+                        <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">2.5 bar</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="overflow-hidden border border-slate-200 rounded-xl">
@@ -3541,27 +3930,51 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
               </div>
             </div>
 
-            {eqMeta.type === "FBD" ? (
-              <div className="overflow-hidden border border-slate-200 rounded-xl max-w-2xl">
+            {eqMeta.type === "FBD" || eqMeta.type === "FBP" ? (
+              <div className="overflow-hidden border border-slate-200 rounded-xl max-w-4xl">
                 <table className="w-full text-left text-xs text-slate-700">
                   <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase border-b border-slate-200">
                     <tr>
-                      <th className="py-2.5 px-3.5">Parameters</th>
-                      <th className="py-2.5 px-3.5 text-right">Min Value</th>
-                      <th className="py-2.5 px-3.5 text-right">Max Value</th>
+                      <th className="py-2.5 px-3.5">FBP Process Parameter</th>
+                      <th className="py-2.5 px-3.5">Unit</th>
+                      <th className="py-2.5 px-3.5 text-right">Min</th>
+                      <th className="py-2.5 px-3.5 text-right">Max</th>
+                      <th className="py-2.5 px-3.5 text-right">Avg</th>
+                      <th className="py-2.5 px-3.5 text-right">STD</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    <tr>
-                      <td className="py-2.5 px-3.5 font-medium">INLET TEMPERATURE (°C)</td>
-                      <td className="py-2.5 px-3.5 text-right font-mono font-bold text-slate-800">27.0</td>
-                      <td className="py-2.5 px-3.5 text-right font-mono font-bold text-slate-800">64.0</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2.5 px-3.5 font-medium">OUTLET TEMPERATURE (°C)</td>
-                      <td className="py-2.5 px-3.5 text-right font-mono font-bold text-slate-800">20.0</td>
-                      <td className="py-2.5 px-3.5 text-right font-mono font-bold text-slate-800">37.0</td>
-                    </tr>
+                    {activeCols.map((col) => {
+                      const vals: number[] = [];
+                      for (const rec of cppRecords) {
+                        const m = (rec.metrics || rec) as Record<string, unknown>;
+                        const raw = m[col.key];
+                        const num = typeof raw === "number" ? raw : Number(raw);
+                        if (raw !== undefined && raw !== null && !Number.isNaN(num)) {
+                          vals.push(num);
+                        }
+                      }
+                      const hasData = vals.length > 0;
+                      const min = hasData ? Math.min(...vals) : null;
+                      const max = hasData ? Math.max(...vals) : null;
+                      const avg = hasData ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+                      const std =
+                        hasData && vals.length > 1 && avg !== null
+                          ? Math.sqrt(vals.reduce((s, v) => s + (v - avg) * (v - avg), 0) / vals.length)
+                          : hasData
+                            ? 0
+                            : null;
+                      return (
+                        <tr key={`fbp_stat_${col.key}`}>
+                          <td className="py-2 px-3.5 font-medium">{col.label}</td>
+                          <td className="py-2 px-3.5 text-slate-500 font-mono">{col.unit || "-"}</td>
+                          <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-800">{min !== null ? min.toFixed(1) : "—"}</td>
+                          <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-800">{max !== null ? max.toFixed(1) : "—"}</td>
+                          <td className="py-2 px-3.5 text-right font-mono text-slate-700">{avg !== null ? avg.toFixed(2) : "—"}</td>
+                          <td className="py-2 px-3.5 text-right font-mono text-slate-500">{std !== null ? std.toFixed(2) : "—"}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -3854,7 +4267,7 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
                           ...rowMeta,
                           ...rowMetrics,
                         };
-                        const observedAt = record.observedAt || rowRec.TIME || rowRec.time || rowRec.timestamp || rowRec.observed_at || rowRec.event_time;
+                        const observedAt = rowRec.observed_at || record.observedAt || rowRec.TIME || rowRec.time || rowRec.timestamp || rowRec.event_time;
                         const rowKey = `${toText(record.equipmentId || rowRec.equipmentCode || "PARAM")}_${toText(observedAt)}_${(safeParamPage - 1) * parametersPageSize + index}`;
                         const isMatch = isExactMinuteMatch(toText(observedAt));
                         const rowStatus = toText(rowRec.status || rowMeta.status || rowRec.Status || "RUNNING");
@@ -4265,7 +4678,7 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
                       { u: `96828 (${eqMeta.block} ${eqMeta.code} Operator)`, dt: stageEndTime, act: "Logout Successfully", isLog: false },
                       { u: `96365 (${eqMeta.block} ${eqMeta.code} Supervisor)`, dt: stageEndTime, act: "Logout Successfully", isLog: false },
                     ];
-                    if (eqMeta.type === "FBD") {
+                    if (eqMeta.type === "FBD" || eqMeta.type === "FBP") {
                       sessions = [
                         { u: `191555 (${eqMeta.block} ${eqMeta.code} Supervisor)`, dt: "09/02/2026 18:44:47", act: "Logout Successfully", isLog: false },
                         { u: `11173 (${eqMeta.block} ${eqMeta.code} Operator)`, dt: "09/02/2026 18:45:50", act: "Login", isLog: true },
