@@ -121,7 +121,7 @@ export default function PrintManagementScreen() {
         setRolesList([
           { id: "ROLE-0001", name: "Platform Super Administrator", code: "SUPER_ADMIN" },
           { id: "ROLE-0002", name: "IT Administrator", code: "IT_ADMIN" },
-          { id: "ROLE-0003", name: "QA Approver", code: "QA_APPROVER" },
+          { id: "ROLE-0003", name: "Final Reviewer", code: "FINAL_REVIEWER" },
           { id: "ROLE-0004", name: "Production Reviewer", code: "PRODUCTION_REVIEWER" },
           { id: "ROLE-0005", name: "Shift Supervisor", code: "SHIFT_SUPERVISOR" },
           { id: "ROLE-0006", name: "Production Operator", code: "PRODUCTION_OPERATOR" },
@@ -155,7 +155,7 @@ export default function PrintManagementScreen() {
           // Default Aurobindo users
           setUsersList([
             { id: "PRODUCTION_OPERATOR_1", name: "production_operator_1 — Production Operator 1 — PRODUCTION_OPERATOR", code: "production_operator_1" },
-            { id: "QA_APPROVER_1", name: "qa_approver_1 — QA Approver 1 — QA_APPROVER", code: "qa_approver_1" },
+            { id: "FINAL_REVIEWER_1", name: "final_reviewer_1 — Final Reviewer 1 — FINAL_REVIEWER", code: "final_reviewer_1" },
             { id: "PRODUCTION_REVIEWER_1", name: "production_reviewer_1 — Production Reviewer 1 — PRODUCTION_REVIEWER", code: "production_reviewer_1" },
             { id: "SUPER_ADMIN", name: "super_admin — System Administrator — SUPER_ADMIN", code: "super_admin" },
           ]);

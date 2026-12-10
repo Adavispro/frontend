@@ -67,9 +67,10 @@ export default function ModulesScreen() {
     PLATFORM_ADMIN: "Admin",
     IT_ADMIN: "Admin",
     ADMIN: "Admin",
-    QA_APPROVER_1: "Approver",
-    QA_APPROVER_2: "Approver",
-    QA_APPROVER: "Approver",
+    FINAL_REVIEWER_1: "Final Reviewer",
+    FINAL_REVIEWER_2: "Final Reviewer",
+    FINAL_REVIEWER_3: "Final Reviewer",
+    FINAL_REVIEWER: "Final Reviewer",
     APPROVER: "Approver",
     QA_REVIEWER: "Reviewer",
     PRODUCTION_REVIEWER: "Reviewer",
@@ -80,7 +81,7 @@ export default function ModulesScreen() {
   // Priority order: most privileged first
   const ROLE_PRIORITY = [
     "SUPER_ADMIN", "PLATFORM_SUPER_ADMIN", "PLATFORM_ADMIN", "IT_ADMIN", "ADMIN",
-    "QA_APPROVER_1", "QA_APPROVER_2", "QA_APPROVER", "APPROVER",
+    "FINAL_REVIEWER_1", "FINAL_REVIEWER_2", "FINAL_REVIEWER_3", "FINAL_REVIEWER", "APPROVER",
     "QA_REVIEWER", "PRODUCTION_REVIEWER", "REVIEWER",
     "PRODUCTION_OPERATOR", "OPERATOR",
   ];

@@ -1578,7 +1578,7 @@ export default function WorkflowMdmScreen() {
                   >
                     <option value="PRODUCTION_OPERATOR">PRODUCTION_OPERATOR</option>
                     <option value="PRODUCTION_REVIEWER">PRODUCTION_REVIEWER</option>
-                    <option value="QA_APPROVER">QA_APPROVER</option>
+                    <option value="FINAL_REVIEWER">FINAL_REVIEWER</option>
                     <option value="SYSTEM_ADMIN">SYSTEM_ADMIN</option>
                   </select>
                 </div>
@@ -1684,7 +1684,7 @@ export default function WorkflowMdmScreen() {
                     <option value="">Dynamic / Inherited</option>
                     <option value="PRODUCTION_OPERATOR">PRODUCTION_OPERATOR</option>
                     <option value="PRODUCTION_REVIEWER">PRODUCTION_REVIEWER</option>
-                    <option value="QA_APPROVER">QA_APPROVER</option>
+                    <option value="FINAL_REVIEWER">FINAL_REVIEWER</option>
                   </select>
                 </div>
               </div>
@@ -1874,7 +1874,7 @@ export default function WorkflowMdmScreen() {
                   >
                     <option value="PRODUCTION_OPERATOR">PRODUCTION_OPERATOR</option>
                     <option value="PRODUCTION_REVIEWER">PRODUCTION_REVIEWER</option>
-                    <option value="QA_APPROVER">QA_APPROVER</option>
+                    <option value="FINAL_REVIEWER">FINAL_REVIEWER</option>
                     <option value="SYSTEM_ADMIN">SYSTEM_ADMIN</option>
                   </select>
                 </div>
