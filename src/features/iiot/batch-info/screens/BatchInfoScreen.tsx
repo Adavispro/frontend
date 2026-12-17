@@ -55,9 +55,11 @@ import {
   getAllowedActions,
   claimWorkflowTask,
   unclaimWorkflowTask,
+  getFbpProcessedData,
   type AllowedWorkflowAction,
   type WorkflowAuditEvent,
   type WorkflowActionHistoryItem,
+  type FbpProcessedData,
 } from "@/features/iiot/equipment/api/reports.api";
 import { useLoginContext } from "@/features/auth/hooks/useCurrentUser";
 import type {
@@ -1357,6 +1359,41 @@ export default function BatchInfoScreen({ batchId }: BatchInfoScreenProps) {
     [sectionReviews]
   );
   const isAllSectionsPassed = passedCount === BATCH_INFO_SECTIONS.length || isApprovedBatch;
+
+  // FBP Stage-Wise Processed Data (same DB rules as FbpBatchPdfRenderer)
+  const [fbpProcessed, setFbpProcessed] = useState<FbpProcessedData | null>(null);
+  const [selectedFbpStageIdx, setSelectedFbpStageIdx] = useState<number>(0);
+  const [fbpRawInterval, setFbpRawInterval] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isFbp || !queryBatchNo) {
+      setFbpProcessed(null);
+      return;
+    }
+    const controller = new AbortController();
+    getFbpProcessedData(
+      queryBatchNo,
+      {
+        ...(queryLotNo ? { lotNo: queryLotNo } : {}),
+        ...(targetEquipmentCode ? { equipmentCode: targetEquipmentCode } : {}),
+        rawInterval: fbpRawInterval,
+      },
+      controller.signal,
+    ).then((data) => {
+      if (!controller.signal.aborted && data) {
+        setFbpProcessed(data);
+        setSelectedFbpStageIdx((prev) =>
+          data.stages && prev < data.stages.length ? prev : 0
+        );
+      }
+    });
+    return () => controller.abort();
+  }, [isFbp, queryBatchNo, queryLotNo, targetEquipmentCode, fbpRawInterval]);
+
+  const selectedFbpStage = useMemo(() => {
+    if (!fbpProcessed?.stages?.length) return null;
+    return fbpProcessed.stages[selectedFbpStageIdx] || fbpProcessed.stages[0];
+  }, [fbpProcessed, selectedFbpStageIdx]);
 
   // Search & Filter States
   const [parameterSearch, setParameterSearch] = useState("");
@@ -2993,7 +3030,87 @@ export default function BatchInfoScreen({ batchId }: BatchInfoScreenProps) {
                 </div>
               </div>
 
-              {eqMeta.type === "FBD" || eqMeta.type === "FBP" ? (
+              {isFbp && fbpProcessed && fbpProcessed.stages.length > 0 && selectedFbpStage ? (
+                <div className="space-y-4">
+                  {/* Stage Selector Pills */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {fbpProcessed.stages.map((stg, idx) => {
+                      const active = idx === selectedFbpStageIdx;
+                      return (
+                        <button
+                          key={`fbp_set_stg_${stg.stepCounter}_${idx}`}
+                          type="button"
+                          onClick={() => {
+                            setSelectedFbpStageIdx(idx);
+                            setParametersPage(1);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition border cursor-pointer ${
+                            active
+                              ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          }`}
+                        >
+                          <span>{stg.stepCounter}. {stg.stepName}</span>
+                          <span className={`text-[10px] font-mono ${active ? "text-indigo-100" : "text-slate-400"}`}>
+                            ({stg.duration})
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Stage Timing Summary Bar */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Stage</span>
+                      <span className="font-bold text-slate-900">{selectedFbpStage.stepName} (Step {selectedFbpStage.stepCounter})</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Start Time</span>
+                      <span className="font-mono font-semibold text-slate-700">{selectedFbpStage.startTime}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">End Time</span>
+                      <span className="font-mono font-semibold text-slate-700">{selectedFbpStage.endTime}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Duration</span>
+                      <span className="font-mono font-bold text-indigo-700">{selectedFbpStage.duration}</span>
+                    </div>
+                  </div>
+
+                  {selectedFbpStage.isCharging ? (
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 font-medium">
+                      Charging stage — no process setpoints required; start/end timing recorded above.
+                    </div>
+                  ) : (
+                    <div className="overflow-hidden border border-slate-200 rounded-xl">
+                      <table className="w-full text-left text-xs text-slate-700">
+                        <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
+                          <tr>
+                            <th className="py-2.5 px-3.5">Set Parameter</th>
+                            <th className="py-2.5 px-3.5">Unit</th>
+                            <th className="py-2.5 px-3.5 text-right">Target Setpoint</th>
+                            <th className="py-2.5 px-3.5 text-right">Low Alarm Setpoint</th>
+                            <th className="py-2.5 px-3.5 text-right">Hi-Alarm Setpoint</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {selectedFbpStage.setParams.map((sp, idx) => (
+                            <tr key={`fbp_stg_sp_${idx}`} className="hover:bg-slate-50/70">
+                              <td className="py-2 px-3.5 font-semibold text-slate-800">{sp.name}</td>
+                              <td className="py-2 px-3.5 font-mono text-slate-500">{sp.unit}</td>
+                              <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">{sp.setpoint || "-"}</td>
+                              <td className="py-2 px-3.5 text-right font-mono text-slate-700">{sp.loAlarm}</td>
+                              <td className="py-2 px-3.5 text-right font-mono text-slate-700">{sp.hiAlarm}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ) : eqMeta.type === "FBD" || eqMeta.type === "FBP" ? (
                 <div className="overflow-hidden border border-slate-200 rounded-xl max-w-3xl">
                   <table className="w-full text-left text-xs text-slate-700">
                     <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
@@ -3769,7 +3886,222 @@ export default function BatchInfoScreen({ batchId }: BatchInfoScreenProps) {
             )}
 
             {/* Operational Detail Values Table with Set / Actual */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+            {isFbp && fbpProcessed && fbpProcessed.stages.length > 0 && selectedFbpStage ? (
+              <div className="space-y-4">
+                <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                  {/* Stage Pills & Interval Toggle */}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {fbpProcessed.stages.map((stg, idx) => {
+                        const active = idx === selectedFbpStageIdx;
+                        return (
+                          <button
+                            key={`fbp_op_stg_${stg.stepCounter}_${idx}`}
+                            type="button"
+                            onClick={() => {
+                              setSelectedFbpStageIdx(idx);
+                              setParametersPage(1);
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition border cursor-pointer ${
+                              active
+                                ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                                : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                            }`}
+                          >
+                            <span>{stg.stepCounter}. {stg.stepName}</span>
+                            <span className={`text-[10px] font-mono ${active ? "text-indigo-100" : "text-slate-400"}`}>
+                              ({stg.isCharging ? "Summary" : `${stg.operationalRows.length} rows`})
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 self-start lg:self-auto">
+                      <button
+                        type="button"
+                        onClick={() => setFbpRawInterval(false)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                          !fbpRawInterval ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {fbpProcessed.intervalMinutes}-Min Interval
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFbpRawInterval(true)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                          fbpRawInterval ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        All Raw Samples ({selectedFbpStage.totalRawSamples})
+                      </button>
+                    </div>
+                  </div>
+
+                  {selectedFbpStage.isCharging ? (
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 font-medium">
+                      <strong>{selectedFbpStage.stepName}</strong> ({selectedFbpStage.startTime} → {selectedFbpStage.endTime}, Duration: <span className="font-mono font-bold text-slate-900">{selectedFbpStage.duration}</span>) — Charging stage has no operational telemetry table.
+                    </div>
+                  ) : (
+                    <div className="overflow-hidden border border-slate-200 rounded-xl">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs text-slate-700">
+                          <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
+                            <tr>
+                              <th className="py-3 px-3.5 whitespace-nowrap">Date / Time</th>
+                              {selectedFbpStage.columns.map((col) => (
+                                <th key={`fbp_col_${col.key}`} className="py-3 px-3.5 whitespace-nowrap">
+                                  <div className="font-bold text-slate-800">{col.label} ({col.unit})</div>
+                                  <div className="text-[9px] font-mono text-indigo-600 font-semibold normal-case">
+                                    {col.hasSetActual ? "Set / Actual" : "Actual"} &bull; Lim: [{col.loAlarm} to {col.hiAlarm}]
+                                  </div>
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 text-xs">
+                            {selectedFbpStage.operationalRows.length === 0 ? (
+                              <tr>
+                                <td colSpan={Math.max(2, selectedFbpStage.columns.length + 1)} className="py-8 text-center text-slate-500 font-medium">
+                                  No operational telemetry recorded for this stage.
+                                </td>
+                              </tr>
+                            ) : (
+                              selectedFbpStage.operationalRows
+                                .filter((row) => {
+                                  if (!parameterSearch.trim()) return true;
+                                  const q = parameterSearch.toLowerCase().trim();
+                                  return row.timestamp.toLowerCase().includes(q) ||
+                                    Object.values(row.values).some((v) =>
+                                      (v.set && v.set.toLowerCase().includes(q)) ||
+                                      v.actual.toLowerCase().includes(q)
+                                    );
+                                })
+                                .map((row, rIdx) => (
+                                  <tr key={`fbp_op_row_${rIdx}`} className="hover:bg-slate-50/80 transition">
+                                    <td className="py-2.5 px-3.5 font-mono text-slate-600 font-semibold whitespace-nowrap">
+                                      {row.timestamp}
+                                    </td>
+                                    {selectedFbpStage.columns.map((col) => {
+                                      const cell = row.values[col.key];
+                                      const isOol = Boolean(cell?.outOfLimit);
+                                      const display = col.hasSetActual
+                                        ? `${cell?.set ?? "-"} / ${cell?.actual ?? "-"}`
+                                        : (cell?.actual ?? "-");
+                                      return (
+                                        <td key={`fbp_cell_${rIdx}_${col.key}`} className="py-2.5 px-3.5 whitespace-nowrap">
+                                          <span
+                                            className={`font-mono font-bold px-1.5 py-0.5 rounded ${
+                                              isOol
+                                                ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                                : "text-emerald-700 bg-emerald-50/70"
+                                            }`}
+                                          >
+                                            {display}
+                                          </span>
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                ))
+                            )}
+                          </tbody>
+                          {/* Stage Min / Max Summary Footer */}
+                          <tfoot className="bg-slate-50 border-t-2 border-slate-200 text-xs font-bold">
+                            <tr>
+                              <td className="py-2.5 px-3.5 text-slate-700 uppercase tracking-wider">Min</td>
+                              {selectedFbpStage.columns.map((col) => {
+                                const st = selectedFbpStage.minStats[col.key];
+                                const val = col.hasSetActual
+                                  ? `${st?.set ?? "-"} / ${st?.actual ?? "-"}`
+                                  : (st?.actual ?? "-");
+                                return (
+                                  <td key={`fbp_min_${col.key}`} className="py-2.5 px-3.5 font-mono text-slate-800 whitespace-nowrap">
+                                    {val}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                            <tr className="border-t border-slate-200">
+                              <td className="py-2.5 px-3.5 text-slate-700 uppercase tracking-wider">Max</td>
+                              {selectedFbpStage.columns.map((col) => {
+                                const st = selectedFbpStage.maxStats[col.key];
+                                const val = col.hasSetActual
+                                  ? `${st?.set ?? "-"} / ${st?.actual ?? "-"}`
+                                  : (st?.actual ?? "-");
+                                return (
+                                  <td key={`fbp_max_${col.key}`} className="py-2.5 px-3.5 font-mono text-slate-800 whitespace-nowrap">
+                                    {val}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Review by Exceptions Card */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        <WarningCircle className="h-4 w-4 text-rose-600" />
+                        Review by Exceptions (Out-of-Limit Evaluation)
+                      </h3>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Evaluated across all FBP stages against configured Low/High alarm limits
+                      </p>
+                    </div>
+                    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                      fbpProcessed.reviewByExceptions.length === 0
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-rose-50 text-rose-700 border-rose-200"
+                    }`}>
+                      {fbpProcessed.reviewByExceptions.length === 0
+                        ? "0 Exceptions"
+                        : `${fbpProcessed.reviewByExceptions.length} Exceptions`}
+                    </span>
+                  </div>
+
+                  {fbpProcessed.reviewByExceptions.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2">
+                      <CheckCircle className="h-4 w-4 text-emerald-600" weight="fill" />
+                      No Exceptions — All evaluated operational values are within configured limits.
+                    </div>
+                  ) : (
+                    <div className="overflow-hidden border border-slate-200 rounded-xl max-h-80 overflow-y-auto">
+                      <table className="w-full text-left text-xs text-slate-700">
+                        <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200 sticky top-0">
+                          <tr>
+                            <th className="py-2.5 px-3.5">Stage</th>
+                            <th className="py-2.5 px-3.5">Parameter</th>
+                            <th className="py-2.5 px-3.5">Actual Value</th>
+                            <th className="py-2.5 px-3.5">Configured Limit</th>
+                            <th className="py-2.5 px-3.5">Timestamp / Reference</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {fbpProcessed.reviewByExceptions.map((ex, idx) => (
+                            <tr key={`fbp_ex_${idx}`} className="bg-rose-50/30 hover:bg-rose-50/60">
+                              <td className="py-2 px-3.5 font-semibold text-slate-800 whitespace-nowrap">{ex.stage}</td>
+                              <td className="py-2 px-3.5 font-medium text-slate-700">{ex.parameter}</td>
+                              <td className="py-2 px-3.5 font-mono font-bold text-rose-700 whitespace-nowrap">{ex.actualValue}</td>
+                              <td className="py-2 px-3.5 font-mono text-slate-600 whitespace-nowrap">{ex.configuredLimit}</td>
+                              <td className="py-2 px-3.5 font-mono text-slate-600 whitespace-nowrap">{ex.reference}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
               <div className="overflow-hidden border border-slate-200 rounded-xl">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs text-slate-700">
@@ -3921,6 +4253,7 @@ export default function BatchInfoScreen({ batchId }: BatchInfoScreenProps) {
                 )}
               </div>
             </div>
+            )}
           </section>
 
           {/* =========================================================================
@@ -4195,6 +4528,85 @@ export default function BatchInfoScreen({ batchId }: BatchInfoScreenProps) {
             {/* Alarms Table */}
             <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
               <div className="overflow-hidden border border-slate-200 rounded-xl">
+                {isFbp && fbpProcessed ? (
+                  (() => {
+                    const q = alarmSearch.trim().toLowerCase();
+                    const list = fbpProcessed.alarms.filter((a) => {
+                      if (!q) return true;
+                      return (
+                        a.description.toLowerCase().includes(q) ||
+                        a.type.toLowerCase().includes(q) ||
+                        a.step.toLowerCase().includes(q) ||
+                        a.user.toLowerCase().includes(q) ||
+                        a.timestamp.toLowerCase().includes(q)
+                      );
+                    });
+                    const safePg = Math.max(1, Math.min(alarmsPage, Math.ceil(list.length / alarmsPageSize) || 1));
+                    const slice = list.slice((safePg - 1) * alarmsPageSize, safePg * alarmsPageSize);
+                    return (
+                      <>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs text-slate-700">
+                            <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
+                              <tr>
+                                <th className="py-3 px-3.5 whitespace-nowrap">Date & Time</th>
+                                <th className="py-3 px-3.5 whitespace-nowrap">Type</th>
+                                <th className="py-3 px-3.5 whitespace-nowrap">Step</th>
+                                <th className="py-3 px-3.5">Alarm Description</th>
+                                <th className="py-3 px-3.5 whitespace-nowrap">User Name (ID)</th>
+                                <th className="py-3 px-3.5 whitespace-nowrap">Duration</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs">
+                              {slice.length === 0 ? (
+                                <tr>
+                                  <td colSpan={6} className="py-8 text-center text-slate-500 font-medium">
+                                    No equipment alarms recorded for this batch.
+                                  </td>
+                                </tr>
+                              ) : (
+                                slice.map((alm, idx) => (
+                                  <tr key={`fbp_alm_${idx}`} className="hover:bg-slate-50/80 transition">
+                                    <td className="py-2.5 px-3.5 font-mono text-slate-600 font-semibold whitespace-nowrap">{alm.timestamp}</td>
+                                    <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                        alm.type.includes("Incoming")
+                                          ? "bg-rose-50 text-rose-700 border-rose-200"
+                                          : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      }`}>
+                                        {alm.type}
+                                      </span>
+                                    </td>
+                                    <td className="py-2.5 px-3.5 font-medium text-slate-700 whitespace-nowrap">{alm.step}</td>
+                                    <td className="py-2.5 px-3.5 font-semibold text-slate-800">{alm.description}</td>
+                                    <td className="py-2.5 px-3.5 text-slate-700 whitespace-nowrap">{alm.user}</td>
+                                    <td className="py-2.5 px-3.5 font-mono font-bold text-indigo-700 whitespace-nowrap">{alm.duration}</td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                        {list.length > 0 && (
+                          <div className="p-3.5 border-t border-slate-200 bg-slate-50/50">
+                            <Pagination
+                              page={safePg}
+                              pageSize={alarmsPageSize}
+                              totalRecords={list.length}
+                              onPageChange={(p) => setAlarmsPage(p)}
+                              onPageSizeChange={(sz) => {
+                                setAlarmsPageSize(sz);
+                                setAlarmsPage(1);
+                              }}
+                              pageSizeOptions={[5, 10, 20, 50]}
+                            />
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()
+                ) : (
+                <>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs text-slate-700">
                     <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
@@ -4264,6 +4676,8 @@ export default function BatchInfoScreen({ batchId }: BatchInfoScreenProps) {
                       pageSizeOptions={[5, 10, 20, 50]}
                     />
                   </div>
+                )}
+                </>
                 )}
               </div>
             </div>
@@ -4551,6 +4965,75 @@ export default function BatchInfoScreen({ batchId }: BatchInfoScreenProps) {
               </div>
 
               <div className="overflow-hidden border border-slate-200 rounded-xl">
+                {isFbp && fbpProcessed ? (
+                  (() => {
+                    const q = auditSearch.trim().toLowerCase();
+                    const list = fbpProcessed.auditTrail.filter((ev) => {
+                      if (!q) return true;
+                      return (
+                        ev.timestamp.toLowerCase().includes(q) ||
+                        ev.typeOrStep.toLowerCase().includes(q) ||
+                        ev.user.toLowerCase().includes(q) ||
+                        ev.action.toLowerCase().includes(q) ||
+                        ev.comments.toLowerCase().includes(q)
+                      );
+                    });
+                    const safePg = Math.max(1, Math.min(auditPage, Math.ceil(list.length / auditPageSize) || 1));
+                    const slice = list.slice((safePg - 1) * auditPageSize, safePg * auditPageSize);
+                    return (
+                      <>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs text-slate-700">
+                            <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
+                              <tr>
+                                <th className="py-3 px-3.5 whitespace-nowrap">Date & Time</th>
+                                <th className="py-3 px-3.5 whitespace-nowrap">Type / Step</th>
+                                <th className="py-3 px-3.5 whitespace-nowrap">User Name (ID)</th>
+                                <th className="py-3 px-3.5">Action / Event Description</th>
+                                <th className="py-3 px-3.5">Comments / Reason</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs">
+                              {slice.length === 0 ? (
+                                <tr>
+                                  <td colSpan={5} className="py-8 text-center text-slate-500 font-medium">
+                                    No audit trail records found.
+                                  </td>
+                                </tr>
+                              ) : (
+                                slice.map((ev, idx) => (
+                                  <tr key={`fbp_aud_${idx}`} className="hover:bg-slate-50/80 transition">
+                                    <td className="py-2.5 px-3.5 font-mono text-slate-600 font-semibold whitespace-nowrap">{ev.timestamp}</td>
+                                    <td className="py-2.5 px-3.5 font-semibold text-slate-700 whitespace-nowrap">{ev.typeOrStep}</td>
+                                    <td className="py-2.5 px-3.5 font-semibold text-slate-800 whitespace-nowrap">{ev.user}</td>
+                                    <td className="py-2.5 px-3.5 font-bold text-slate-900">{ev.action}</td>
+                                    <td className="py-2.5 px-3.5 text-slate-700">{ev.comments}</td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                        {list.length > 0 && (
+                          <div className="p-3.5 border-t border-slate-200 bg-slate-50/50">
+                            <Pagination
+                              page={safePg}
+                              pageSize={auditPageSize}
+                              totalRecords={list.length}
+                              onPageChange={(p) => setAuditPage(p)}
+                              onPageSizeChange={(sz) => {
+                                setAuditPageSize(sz);
+                                setAuditPage(1);
+                              }}
+                              pageSizeOptions={[5, 10, 20, 50]}
+                            />
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()
+                ) : (
+                <>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs text-slate-700">
                     <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
@@ -4642,6 +5125,8 @@ export default function BatchInfoScreen({ batchId }: BatchInfoScreenProps) {
                       pageSizeOptions={[5, 10, 20, 50]}
                     />
                   </div>
+                )}
+                </>
                 )}
               </div>
             </div>

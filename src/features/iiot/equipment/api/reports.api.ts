@@ -926,3 +926,97 @@ export async function getIiotTopology(signal?: AbortSignal) {
   }
   return { plants: [], blocks: [], areas: [], rooms: [] };
 }
+
+export interface FbpSetParam {
+  name: string;
+  unit: string;
+  setpoint: string;
+  loAlarm: string;
+  hiAlarm: string;
+  metricKey: string;
+}
+
+export interface FbpOperationalColumn {
+  key: string;
+  label: string;
+  unit: string;
+  hasSetActual: boolean;
+  loAlarm: string;
+  hiAlarm: string;
+  decimals: number;
+}
+
+export interface FbpOperationalRow {
+  timestamp: string;
+  observedAt: string;
+  values: Record<string, { set?: string; actual: string; outOfLimit?: boolean }>;
+}
+
+export interface FbpStage {
+  stepCounter: number;
+  stepNumber: number;
+  stepName: string;
+  startTime: string;
+  endTime: string;
+  duration: string;
+  isCharging: boolean;
+  totalRawSamples: number;
+  setParams: FbpSetParam[];
+  columns: FbpOperationalColumn[];
+  operationalRows: FbpOperationalRow[];
+  minStats: Record<string, { set?: string; actual: string }>;
+  maxStats: Record<string, { set?: string; actual: string }>;
+}
+
+export interface FbpReviewException {
+  stage: string;
+  parameter: string;
+  fieldName: string;
+  actualValue: string;
+  configuredLimit: string;
+  status: string;
+  reference: string;
+  isOutOfLimit: boolean;
+}
+
+export interface FbpProcessedAlarm {
+  timestamp: string;
+  type: string;
+  step: string;
+  description: string;
+  user: string;
+  duration: string;
+}
+
+export interface FbpProcessedAuditItem {
+  timestamp: string;
+  typeOrStep: string;
+  user: string;
+  action: string;
+  comments: string;
+}
+
+export interface FbpProcessedData {
+  equipmentCode: string;
+  intervalMinutes: number;
+  stages: FbpStage[];
+  reviewByExceptions: FbpReviewException[];
+  alarms: FbpProcessedAlarm[];
+  auditTrail: FbpProcessedAuditItem[];
+}
+
+export async function getFbpProcessedData(
+  batchNo: string,
+  params: { lotNo?: string; equipmentCode?: string; rawInterval?: boolean } = {},
+  signal?: AbortSignal,
+): Promise<FbpProcessedData | null> {
+  try {
+    const response = await apiClient<BackendApiResponse<FbpProcessedData>>(
+      withQuery(resourcePath(`batch-reports/${encodeURIComponent(batchNo)}/fbp-processed`), params),
+      { signal },
+    );
+    return response.success && response.data ? response.data : null;
+  } catch {
+    return null;
+  }
+}

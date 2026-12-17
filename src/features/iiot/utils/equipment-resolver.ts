@@ -161,24 +161,6 @@ export function resolveEquipmentInfo(codeOrType: string = ""): EquipmentMeta {
     };
   }
 
-  // 6b. FLUID BED PROCESSOR (FBP-02)
-  if (
-    norm === "FBP-02" ||
-    norm === "FBP02" ||
-    norm === "FBP_02" ||
-    norm.includes("FBP")
-  ) {
-    return {
-      type: "FBP",
-      code: "FBP-02",
-      name: "FLUID BED PROCESSOR (FBP-02)",
-      make: "ACG PHARMA",
-      area: "AREA-GRAN",
-      block: "PB2",
-      defaultRecipe: "FBP-STD-RECIPE",
-    };
-  }
-
   // 7. CIP SYSTEM
   if (norm.includes("CIP")) {
     return {
