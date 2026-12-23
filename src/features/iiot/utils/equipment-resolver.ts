@@ -37,16 +37,21 @@ export function resolveEquipmentInfo(codeOrType: string = ""): EquipmentMeta {
     };
   }
 
-  // 2a. FLUID BED PROCESSOR (FBP-02 / GFB PRO 300 / CN015179)
+  // 2a. FLUID BED PROCESSOR (FBP-01 / FBP-02 / GFB PRO 300 / CN015226 / CN015179)
   if (
     norm.includes("FBP") ||
+    norm.includes("CN015226") ||
     norm.includes("CN015179") ||
     norm.includes("GFB") ||
     norm.includes("GLATT")
   ) {
     return {
       type: "FBP",
-      code: norm.includes("CN015179") ? "CN015179" : norm || "FBP-02",
+      code: norm.includes("CN015226")
+        ? "CN015226"
+        : norm.includes("CN015179")
+          ? "CN015179"
+          : norm || "FBP-01",
       name: "GLATT FLUID BED PROCESSOR",
       make: "GLATT GFB PRO 300",
       area: "AREA-GRAN",
