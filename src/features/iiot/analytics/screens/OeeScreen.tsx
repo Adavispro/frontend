@@ -105,6 +105,7 @@ export default function OeeScreen() {
   const [cppRecords, setCppRecords] = useState<CppRecord[]>([]);
   const [cppLimits, setCppLimits] = useState<CriticalParameterLimit[]>([]);
   const [evidenceError, setEvidenceError] = useState("");
+  const [settledEvidenceKey, setSettledEvidenceKey] = useState("");
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -119,7 +120,7 @@ export default function OeeScreen() {
       getIiotAssets(controller.signal),
       getEquipmentLiveStatuses({}, controller.signal, { skipPlantSelection: true }),
     ])
-      .then(async ([batches, tenants, plants, equipment, liveStatuses]) => {
+      .then(([batches, tenants, plants, equipment, liveStatuses]) => {
         if (controller.signal.aborted) return;
         setLiveBatches(batches);
         setAssets(equipment);
@@ -143,25 +144,6 @@ export default function OeeScreen() {
             plantCode: p.plantCode,
             tenantId: p.tenantId,
           })));
-        try {
-          const [records, limits] = await Promise.all([
-            Promise.all(data.equipment.map(eq => getCppDataPaginated(eq.code,
-              { tenantId: eq.tenantId, plantId: eq.plantId }, controller.signal,
-              { limit: 500, maxPages: 1000, requireComplete: true, skipPlantSelection: true }))),
-            getCriticalParameterLimits({}, controller.signal, { skipPlantSelection: true }),
-          ]);
-          if (!controller.signal.aborted) {
-            setCppRecords(records.flat());
-            setCppLimits(limits);
-            setEvidenceError("");
-          }
-        } catch (err) {
-          if (!controller.signal.aborted) {
-            setCppRecords([]);
-            setCppLimits([]);
-            setEvidenceError(err instanceof Error ? err.message : "Unable to load CPP calculation evidence.");
-          }
-        }
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -188,10 +170,17 @@ export default function OeeScreen() {
     return () => controller.abort();
   }, [reloadKey]);
 
+  const baseSourceData = useMemo(
+    () => buildOeeData(assets, statuses, liveBatches),
+    [assets, statuses, liveBatches],
+  );
+
   const sourceData = useMemo(() => {
-    const data = buildOeeData(assets, statuses, liveBatches);
-    return { ...data, batches: attachOeeEvidence(data.batches, data.equipment, cppRecords, cppLimits) };
-  }, [assets, statuses, liveBatches, cppRecords, cppLimits]);
+    return {
+      ...baseSourceData,
+      batches: attachOeeEvidence(baseSourceData.batches, baseSourceData.equipment, cppRecords, cppLimits),
+    };
+  }, [baseSourceData, cppRecords, cppLimits]);
 
   // Merged Tenants List
   const availableTenants = useMemo<TenantFilterOption[]>(() => {
@@ -276,6 +265,58 @@ export default function OeeScreen() {
     start.setDate(start.getDate() - days + 1);
     return { fromDate: localDate(start), toDate: localDate(end) };
   }, [dateRange, customStartDate, customEndDate, calculationNow, settings, selectedEquipmentFilter]);
+
+  const evidenceScopeKey = useMemo(() => {
+    if (!baseSourceData.equipment.length || !dateBounds) return "";
+    return `${reloadKey}:${dateBounds.fromDate}:${dateBounds.toDate}:${baseSourceData.equipment.map(eq => eq.id).join(",")}`;
+  }, [baseSourceData.equipment, dateBounds, reloadKey]);
+
+  const isLoadingEvidence = Boolean(evidenceScopeKey && settledEvidenceKey !== evidenceScopeKey);
+
+  useEffect(() => {
+    if (!evidenceScopeKey || !dateBounds) return;
+    const fromDay = parseLocalDate(dateBounds.fromDate);
+    const toDay = parseLocalDate(dateBounds.toDate);
+    if (!fromDay || !toDay) return;
+    // Pad by 2 days on both sides for plant timezones and 06:00-06:00 production days,
+    // and extend backwards if any overlapping batch started earlier.
+    let fromMs = fromDay.getTime() - 2 * 86_400_000;
+    const toMs = toDay.getTime() + 2 * 86_400_000;
+    for (const batch of baseSourceData.batches) {
+      const startMs = Date.parse(batch.startAt || "");
+      const endMs = Date.parse(batch.endAt || "");
+      if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= fromMs && startMs <= toMs && startMs < fromMs) {
+        fromMs = startMs;
+      }
+    }
+    const fromIso = new Date(fromMs).toISOString();
+    const toIso = new Date(toMs).toISOString();
+
+    const controller = new AbortController();
+    Promise.all([
+      Promise.all(baseSourceData.equipment.map(eq => getCppDataPaginated(eq.code,
+        { tenantId: eq.tenantId, plantId: eq.plantId, fromDate: fromIso, toDate: toIso }, controller.signal,
+        { limit: 5000, maxPages: 1000, requireComplete: true, skipPlantSelection: true }))),
+      getCriticalParameterLimits({}, controller.signal, { skipPlantSelection: true }),
+    ])
+      .then(([records, limits]) => {
+        if (controller.signal.aborted) return;
+        setCppRecords(records.flat());
+        setCppLimits(limits);
+        setEvidenceError("");
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setCppRecords([]);
+        setCppLimits([]);
+        setEvidenceError(err instanceof Error ? err.message : "Unable to load CPP calculation evidence.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSettledEvidenceKey(evidenceScopeKey);
+      });
+
+    return () => controller.abort();
+  }, [baseSourceData, dateBounds, evidenceScopeKey]);
 
   // Active Equipment List for OEE calculation
   const activeEquipmentList = useMemo(() => {
@@ -689,6 +730,7 @@ export default function OeeScreen() {
         {sourceData.unmappedExecutions} executed stages have missing or ambiguous equipment scope and were excluded. Correct their master-data association before using OEE as a complete plant total.
       </p>}
 
+      {isLoadingEvidence && !isLoading && <p role="status" className="text-xs text-slate-500">Loading CPP calculation evidence...</p>}
       {isCalculating && !isLoading && <p role="status" className="text-xs text-slate-500">Updating OEE calculations...</p>}
       {calculationError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{calculationError}</p>}
       {!isLoading && !isCalculating && !calculationError && !loadError && dateBounds && activeEquipmentList.length > 0 && <>

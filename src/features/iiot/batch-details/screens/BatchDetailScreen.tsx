@@ -2412,14 +2412,14 @@ export default function BatchDetailScreen({ batchId }: BatchDetailScreenProps) {
     if (currentStage?.duration) return String(currentStage.duration);
     const sRaw = currentStage?.stageStartAt || currentStage?.startTime || batchSummary?.batchStartAt;
     const eRaw = currentStage?.stageEndAt || currentStage?.endTime || batchSummary?.batchEndAt;
-    if (sRaw && eRaw) {
-      const diffMs = Math.max(0, new Date(String(eRaw)).getTime() - new Date(String(sRaw)).getTime());
-      if (!isNaN(diffMs) && diffMs > 0) {
-        const hours = Math.floor(diffMs / 3600000);
-        const minutes = Math.floor((diffMs % 3600000) / 60000);
-        const seconds = Math.floor((diffMs % 60000) / 1000);
-        return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-      }
+    const startTs = parseFlexibleTimestamp(sRaw);
+    const endTs = parseFlexibleTimestamp(eRaw);
+    if (startTs !== null && endTs !== null && endTs > startTs) {
+      const diffMs = endTs - startTs;
+      const hours = Math.floor(diffMs / 3600000);
+      const minutes = Math.floor((diffMs % 3600000) / 60000);
+      const seconds = Math.floor((diffMs % 60000) / 1000);
+      return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
     }
     if (eqMeta.type === "FBD" || eqMeta.type === "FBP") return "17:29:02";
     if (eqMeta.type === "BLE") return "01:57:41";

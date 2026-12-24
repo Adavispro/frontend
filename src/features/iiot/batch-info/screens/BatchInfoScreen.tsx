@@ -1779,47 +1779,72 @@ export default function BatchInfoScreen({ batchId }: BatchInfoScreenProps) {
     );
   }, [batchSummary, targetEquipmentCode]);
 
+  const fbpStageRange = useMemo(() => {
+    const stages = fbpProcessed?.stages;
+    if (!stages?.length) return { startRaw: null as string | null, endRaw: null as string | null };
+    const startRaw = stages.find((s) => s.startTime && s.startTime.trim() && s.startTime.trim() !== "-")?.startTime || null;
+    let endRaw: string | null = null;
+    for (let i = stages.length - 1; i >= 0; i--) {
+      const candidate = stages[i].endTime?.trim();
+      if (candidate && candidate !== "-") {
+        endRaw = candidate;
+        break;
+      }
+    }
+    return { startRaw, endRaw };
+  }, [fbpProcessed]);
+
+  const { resolvedStartRaw, resolvedEndRaw } = useMemo(() => {
+    const summaryStart = currentStage?.stageStartAt || currentStage?.startTime || batchSummary?.batchStartAt || null;
+    const summaryEnd = currentStage?.stageEndAt || currentStage?.endTime || batchSummary?.batchEndAt || null;
+    const summaryStartTs = parseFlexibleTimestamp(summaryStart);
+    const summaryEndTs = parseFlexibleTimestamp(summaryEnd);
+    const execStatus = toText(currentStage?.executionStatus || batchSummary?.batchStatus || batchSummary?.overallStatus).toUpperCase();
+    const isRunningBatch = execStatus === "IN_PROGRESS" || execStatus === "RUNNING";
+
+    // A running batch has no end time yet—do not fall back to the last telemetry sample's timestamp
+    if (isRunningBatch && summaryEndTs === null) {
+      return {
+        resolvedStartRaw: summaryStart || fbpStageRange.startRaw,
+        resolvedEndRaw: null,
+      };
+    }
+
+    // For completed batches, prefer FBP processed stage bounds if summary start/end is incomplete or inconsistent
+    if (fbpStageRange.startRaw && fbpStageRange.endRaw) {
+      const summaryIncomplete = summaryStartTs === null || summaryEndTs === null || summaryStartTs > summaryEndTs;
+      if (summaryIncomplete) {
+        return { resolvedStartRaw: fbpStageRange.startRaw, resolvedEndRaw: fbpStageRange.endRaw };
+      }
+    }
+
+    return {
+      resolvedStartRaw: summaryStart || fbpStageRange.startRaw,
+      resolvedEndRaw: summaryEnd || fbpStageRange.endRaw,
+    };
+  }, [currentStage, batchSummary?.batchStartAt, batchSummary?.batchEndAt, batchSummary?.batchStatus, batchSummary?.overallStatus, fbpStageRange]);
+
   const stageStartTime = useMemo(() => {
-    if (currentStage?.stageStartAt) return toDisplayDate(currentStage.stageStartAt);
-    if (currentStage?.startTime) return toDisplayDate(currentStage.startTime);
-    if (batchSummary?.batchStartAt) return toDisplayDate(batchSummary.batchStartAt);
-    if (eqMeta.type === "FBD" || eqMeta.type === "FBP") return "30/10/2026 19:40:02";
-    if (eqMeta.type === "BLE") return "11/02/2026 09:04:55";
-    if (eqMeta.type === "COMP") return "11/02/2026 14:15:00";
-    if (eqMeta.type === "COAT") return "12/02/2026 08:30:00";
-    return "09/02/2026 16:04:17";
-  }, [currentStage, eqMeta.type, batchSummary?.batchStartAt]);
+    return resolvedStartRaw ? toDisplayDate(resolvedStartRaw) : "-";
+  }, [resolvedStartRaw]);
 
   const stageEndTime = useMemo(() => {
-    if (currentStage?.stageEndAt) return toDisplayDate(currentStage.stageEndAt);
-    if (currentStage?.endTime) return toDisplayDate(currentStage.endTime);
-    if (batchSummary?.batchEndAt) return toDisplayDate(batchSummary.batchEndAt);
-    if (eqMeta.type === "FBD" || eqMeta.type === "FBP") return "31/10/2026 13:09:04";
-    if (eqMeta.type === "BLE") return "11/02/2026 11:02:36";
-    if (eqMeta.type === "COMP") return "11/02/2026 18:45:20";
-    if (eqMeta.type === "COAT") return "12/02/2026 12:45:30";
-    return "09/02/2026 19:05:40";
-  }, [currentStage, eqMeta.type, batchSummary?.batchEndAt]);
+    return resolvedEndRaw ? toDisplayDate(resolvedEndRaw) : "-";
+  }, [resolvedEndRaw]);
 
   const stageDuration = useMemo(() => {
     if (currentStage?.duration) return String(currentStage.duration);
-    const sRaw = currentStage?.stageStartAt || currentStage?.startTime || batchSummary?.batchStartAt;
-    const eRaw = currentStage?.stageEndAt || currentStage?.endTime || batchSummary?.batchEndAt;
-    if (sRaw && eRaw) {
-      const diffMs = Math.max(0, new Date(String(eRaw)).getTime() - new Date(String(sRaw)).getTime());
-      if (!isNaN(diffMs) && diffMs > 0) {
-        const hours = Math.floor(diffMs / 3600000);
-        const minutes = Math.floor((diffMs % 3600000) / 60000);
-        const seconds = Math.floor((diffMs % 60000) / 1000);
-        return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-      }
+    const startTs = parseFlexibleTimestamp(resolvedStartRaw);
+    const endTs = parseFlexibleTimestamp(resolvedEndRaw);
+    if (startTs !== null && endTs !== null && endTs > startTs) {
+      const diffMs = endTs - startTs;
+      const hours = Math.floor(diffMs / 3600000);
+      const minutes = Math.floor((diffMs % 3600000) / 60000);
+      const seconds = Math.floor((diffMs % 60000) / 1000);
+      return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
     }
-    if (eqMeta.type === "FBD" || eqMeta.type === "FBP") return "17:29:02";
-    if (eqMeta.type === "BLE") return "01:57:41";
-    if (eqMeta.type === "COMP") return "04:30:20";
-    if (eqMeta.type === "COAT") return "04:15:30";
-    return "03:01:23";
-  }, [currentStage, eqMeta.type, batchSummary?.batchStartAt, batchSummary?.batchEndAt]);
+    return "-";
+  }, [currentStage?.duration, resolvedStartRaw, resolvedEndRaw]);
 
   const currentPrintCount = useMemo(() => {
     if (currentStage) {
@@ -4520,7 +4545,12 @@ export default function BatchInfoScreen({ batchId }: BatchInfoScreenProps) {
               <div className="flex items-center gap-3 text-xs text-slate-500">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-md font-mono text-[11px] text-slate-700">
                   <Bell className="h-3.5 w-3.5 text-slate-400" />
-                  {filteredAlarms.length} of {alarmRecords.length} Alarms
+                  {isFbp && fbpProcessed
+                    ? `${fbpProcessed.alarms.filter((a) => {
+                        const q = alarmSearch.trim().toLowerCase();
+                        return !q || a.description.toLowerCase().includes(q) || a.type.toLowerCase().includes(q) || a.step.toLowerCase().includes(q) || a.user.toLowerCase().includes(q) || a.timestamp.toLowerCase().includes(q);
+                      }).length} of ${fbpProcessed.alarms.length} Alarms`
+                    : `${filteredAlarms.length} of ${alarmRecords.length} Alarms`}
                 </span>
               </div>
             </div>
